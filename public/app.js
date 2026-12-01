@@ -33,7 +33,7 @@ function generatePochaRounds(numPlayers) {
     else if (numPlayers === 7) maxCards = 5;
     else if (numPlayers === 8) maxCards = 5;
 
-    const rounds =;
+    const rounds = new Array();
     let dealerIndex = 0;
 
     const addRound = (cards, type, label) => {
@@ -81,7 +81,7 @@ document.getElementById('startBtn').addEventListener('click', () => {
     const pin = document.getElementById('setupPin').value.trim();
     if (!pin) return alert('Por favor, escribe un PIN de administrador.');
 
-    const players =;
+    const players = new Array();
     for (let i = 0; i < count; i++) {
         const val = document.getElementById(`player_${i}`).value.trim();
         players.push(val || `Jugador ${i + 1}`);
@@ -172,23 +172,21 @@ function updateBadge() {
     }
 }
 
-// Devuelve los índices de los jugadores ordenados según el turno de la ronda (empezando por el MANO)
 function getTurnOrder(manoIndex, totalPlayers) {
-    const order =;
+    const order = new Array();
     for (let i = 0; i < totalPlayers; i++) {
         order.push((manoIndex + i) % totalPlayers);
     }
     return order;
 }
 
-// Calcula el siguiente recuadro siguiendo el orden exacto de la ronda
 function getNextTarget(currentOrderPos, field, turnOrder) {
     const totalPlayers = turnOrder.length;
     if (field === 'bid') {
         if (currentOrderPos + 1 < totalPlayers) {
             return { p: turnOrder[currentOrderPos + 1], f: 'bid' };
         } else {
-            return { p: turnOrder[0], f: 'won' }; // Salta al primero que pidió para anotar las ganadas
+            return { p: turnOrder[0], f: 'won' };
         }
     } else if (field === 'won') {
         if (currentOrderPos + 1 < totalPlayers) {
@@ -204,7 +202,6 @@ function renderGame() {
     const round = state.rounds[rIdx];
     const turnOrder = getTurnOrder(round.manoIndex, state.players.length);
 
-    // 1. Calcular totales (Clasificación fija)
     const totals = state.players.map((_, pIdx) => {
         return state.scores.reduce((acc, rScores) => acc + (rScores[pIdx]?.points || 0), 0);
     });
@@ -217,7 +214,6 @@ function renderGame() {
         </div>
     `).join('');
 
-    // 2. Renderizar cabecera de ronda activa
     document.getElementById('currentRoundTitle').textContent = `Ronda ${rIdx + 1} de ${state.rounds.length}`;
     document.getElementById('currentRoundRules').textContent = round.label + (round.extra ? ` (${round.extra})` : '');
 
@@ -249,7 +245,6 @@ function renderGame() {
         warningDiv.classList.add('hidden');
     }
 
-    // 3. Renderizar jugadores ORDENADOS SEGÚN EL TURNO DE LA RONDA
     const listDiv = document.getElementById('roundInputsList');
     listDiv.innerHTML = `
         <div class="player-row" style="font-weight:bold; font-size:0.8rem; color:#94a3b8;">
@@ -346,7 +341,6 @@ function renderGame() {
         }
     }
 
-    // 4. Tabla histórica completa (mantiene columnas fijas por jugador para que sea fácil de leer)
     const head = document.getElementById('historyHead');
     const body = document.getElementById('historyBody');
 

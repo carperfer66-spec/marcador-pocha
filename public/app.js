@@ -3,6 +3,7 @@ const socket = io();
 let state = null;
 let myPin = localStorage.getItem('pochaAdminPin') || null;
 let isAdmin = false;
+let pendingFocus = null;
 
 const setupScreen = document.getElementById('setupScreen');
 const gameScreen = document.getElementById('gameScreen');
@@ -16,7 +17,7 @@ function renderPlayerNameInputs() {
     for (let i = 0; i < count; i++) {
         const input = document.createElement('input');
         input.type = 'text';
-        input.placeholder = `Nombre Jugador ${i + 1}`;
+        input.placeholder = `Jugador ${i + 1} (en orden de mesa)`;
         input.id = `player_${i}`;
         playerInputsDiv.appendChild(input);
     }
@@ -32,7 +33,7 @@ function generatePochaRounds(numPlayers) {
     else if (numPlayers === 7) maxCards = 5;
     else if (numPlayers === 8) maxCards = 5;
 
-    const rounds = [];
+    const rounds =;
     let dealerIndex = 0;
 
     const addRound = (cards, type, label) => {
@@ -80,7 +81,7 @@ document.getElementById('startBtn').addEventListener('click', () => {
     const pin = document.getElementById('setupPin').value.trim();
     if (!pin) return alert('Por favor, escribe un PIN de administrador.');
 
-    const players = [];
+    const players =;
     for (let i = 0; i < count; i++) {
         const val = document.getElementById(`player_${i}`).value.trim();
         players.push(val || `Jugador ${i + 1}`);
@@ -115,11 +116,13 @@ document.getElementById('resetBtn').addEventListener('click', () => {
 
 document.getElementById('prevRoundBtn').addEventListener('click', () => {
     if (state.currentRoundIndex > 0) {
+        pendingFocus = null;
         socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex - 1 });
     }
 });
 document.getElementById('nextRoundBtn').addEventListener('click', () => {
     if (state.currentRoundIndex < state.rounds.length - 1) {
+        pendingFocus = null;
         socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1 });
     }
 });
@@ -169,11 +172,39 @@ function updateBadge() {
     }
 }
 
+// Devuelve los índices de los jugadores ordenados según el turno de la ronda (empezando por el MANO)
+function getTurnOrder(manoIndex, totalPlayers) {
+    const order =;
+    for (let i = 0; i < totalPlayers; i++) {
+        order.push((manoIndex + i) % totalPlayers);
+    }
+    return order;
+}
+
+// Calcula el siguiente recuadro siguiendo el orden exacto de la ronda
+function getNextTarget(currentOrderPos, field, turnOrder) {
+    const totalPlayers = turnOrder.length;
+    if (field === 'bid') {
+        if (currentOrderPos + 1 < totalPlayers) {
+            return { p: turnOrder[currentOrderPos + 1], f: 'bid' };
+        } else {
+            return { p: turnOrder[0], f: 'won' }; // Salta al primero que pidió para anotar las ganadas
+        }
+    } else if (field === 'won') {
+        if (currentOrderPos + 1 < totalPlayers) {
+            return { p: turnOrder[currentOrderPos + 1], f: 'won' };
+        }
+    }
+    return null;
+}
+
 function renderGame() {
     updateBadge();
     const rIdx = state.currentRoundIndex;
     const round = state.rounds[rIdx];
+    const turnOrder = getTurnOrder(round.manoIndex, state.players.length);
 
+    // 1. Calcular totales (Clasificación fija)
     const totals = state.players.map((_, pIdx) => {
         return state.scores.reduce((acc, rScores) => acc + (rScores[pIdx]?.points || 0), 0);
     });
@@ -186,6 +217,7 @@ function renderGame() {
         </div>
     `).join('');
 
+    // 2. Renderizar cabecera de ronda activa
     document.getElementById('currentRoundTitle').textContent = `Ronda ${rIdx + 1} de ${state.rounds.length}`;
     document.getElementById('currentRoundRules').textContent = round.label + (round.extra ? ` (${round.extra})` : '');
 
@@ -211,32 +243,47 @@ function renderGame() {
 
     const warningDiv = document.getElementById('validationWarning');
     if (allBid && totalBids === round.cards) {
-        warningDiv.textContent = `⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. El mano no puede cuadrar.`;
+        warningDiv.textContent = `⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. No puede cuadrar.`;
         warningDiv.classList.remove('hidden');
     } else {
         warningDiv.classList.add('hidden');
     }
 
+    // 3. Renderizar jugadores ORDENADOS SEGÚN EL TURNO DE LA RONDA
     const listDiv = document.getElementById('roundInputsList');
     listDiv.innerHTML = `
         <div class="player-row" style="font-weight:bold; font-size:0.8rem; color:#94a3b8;">
-            <div>Jugador</div>
+            <div>Turno (Orden)</div>
             <div style="text-align:center;">Pide</div>
             <div style="text-align:center;">Gana</div>
             <div style="text-align:center;">Pts</div>
         </div>
     `;
 
-    state.players.forEach((player, pIdx) => {
+    turnOrder.forEach((pIdx, orderPos) => {
+        const player = state.players[pIdx];
         const entry = roundScores[pIdx];
-        const isMano = pIdx === round.manoIndex;
+        const isMano = orderPos === 0;
+        const isPostre = orderPos === turnOrder.length - 1;
+        const isLastInput = isPostre;
+
         const row = document.createElement('div');
         row.className = 'player-row';
 
+        let roleTag = '';
+        if (isMano) roleTag = '<span class="mano-tag">MANO</span>';
+        else if (isPostre) roleTag = '<span class="mano-tag" style="background:#475569; color:#f8fafc;">POSTRE</span>';
+
         row.innerHTML = `
-            <div>${player} ${isMano ? '<span class="mano-tag">MANO</span>' : ''}</div>
-            <div><input type="number" min="0" max="${round.cards}" value="${entry.bid ?? ''}" ${!isAdmin ? 'disabled' : ''} data-p="${pIdx}" data-f="bid"></div>
-            <div><input type="number" min="0" max="${round.cards}" value="${entry.won ?? ''}" ${!isAdmin ? 'disabled' : ''} data-p="${pIdx}" data-f="won"></div>
+            <div>${player} ${roleTag}</div>
+            <div>
+                <input type="number" inputmode="numeric" enterkeyhint="next" min="0" max="${round.cards}" 
+                value="${entry.bid ?? ''}" ${!isAdmin ? 'disabled' : ''} data-p="${pIdx}" data-pos="${orderPos}" data-f="bid">
+            </div>
+            <div>
+                <input type="number" inputmode="numeric" enterkeyhint="${isLastInput ? 'done' : 'next'}" min="0" max="${round.cards}" 
+                value="${entry.won ?? ''}" ${!isAdmin ? 'disabled' : ''} data-p="${pIdx}" data-pos="${orderPos}" data-f="won">
+            </div>
             <div style="text-align:center; font-weight:bold; color:${entry.points >= 0 ? '#4ade80' : '#f87171'};">
                 ${entry.bid !== null && entry.won !== null ? entry.points : '-'}
             </div>
@@ -246,18 +293,60 @@ function renderGame() {
 
     if (isAdmin) {
         listDiv.querySelectorAll('input').forEach(inp => {
+            inp.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.keyCode === 13) {
+                    e.preventDefault();
+                    const pIdx = parseInt(inp.dataset.p, 10);
+                    const orderPos = parseInt(inp.dataset.pos, 10);
+                    const field = inp.dataset.f;
+                    const next = getNextTarget(orderPos, field, turnOrder);
+                    
+                    pendingFocus = next;
+
+                    socket.emit('updateRoundData', {
+                        pin: myPin,
+                        roundIndex: rIdx,
+                        playerIndex: pIdx,
+                        field: field,
+                        value: inp.value
+                    });
+
+                    if (next) {
+                        const nextEl = listDiv.querySelector(`input[data-p="${next.p}"][data-f="${next.f}"]`);
+                        if (nextEl) {
+                            nextEl.focus();
+                            nextEl.select();
+                        }
+                    } else {
+                        inp.blur();
+                    }
+                }
+            });
+
             inp.addEventListener('change', (e) => {
+                const pIdx = parseInt(e.target.dataset.p, 10);
+                const field = e.target.dataset.f;
                 socket.emit('updateRoundData', {
                     pin: myPin,
                     roundIndex: rIdx,
-                    playerIndex: parseInt(e.target.dataset.p, 10),
-                    field: e.target.dataset.f,
+                    playerIndex: pIdx,
+                    field: field,
                     value: e.target.value
                 });
             });
         });
+
+        if (pendingFocus) {
+            const targetEl = listDiv.querySelector(`input[data-p="${pendingFocus.p}"][data-f="${pendingFocus.f}"]`);
+            if (targetEl) {
+                targetEl.focus();
+                targetEl.select();
+            }
+            pendingFocus = null;
+        }
     }
 
+    // 4. Tabla histórica completa (mantiene columnas fijas por jugador para que sea fácil de leer)
     const head = document.getElementById('historyHead');
     const body = document.getElementById('historyBody');
 

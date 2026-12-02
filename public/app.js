@@ -212,18 +212,34 @@ function renderGame() {
     } else {
         pinteContainer.classList.add('hidden');
     }
-
-    const roundScores = state.scores[rIdx];
+const roundScores = state.scores[rIdx];
     let totalBids = 0;
     let allBid = true;
+    let totalWon = 0;
+    let allWon = true;
+
     roundScores.forEach(s => {
         if (s.bid === null) allBid = false;
         else totalBids += s.bid;
+
+        if (s.won === null) allWon = false;
+        else totalWon += s.won;
     });
 
     const warningDiv = document.getElementById('validationWarning');
+    let warnings = [];
+
     if (allBid && totalBids === round.cards) {
-        warningDiv.textContent = `⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. No puede cuadrar.`;
+        warnings.push(`⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. No puede cuadrar.`);
+    }
+    if (totalWon > round.cards) {
+        warnings.push(`❌ Error: Hay ${totalWon} bazas ganadas, pero solo se repartieron ${round.cards} cartas.`);
+    } else if (allWon && totalWon < round.cards) {
+        warnings.push(`⚠️ Faltan bazas por asignar: se han apuntado ${totalWon} de ${round.cards} cartas.`);
+    }
+
+    if (warnings.length > 0) {
+        warningDiv.innerHTML = warnings.join('<br>');
         warningDiv.classList.remove('hidden');
     } else {
         warningDiv.classList.add('hidden');
@@ -256,11 +272,19 @@ function renderGame() {
         const createStepper = (field, val) => {
             const displayVal = val !== null ? val : '-';
             if (!isAdmin) return `<div class="counter-val">${displayVal}</div>`;
+
+            // Desactivar botones si se alcanzan los límites
+            const disableMinus = val === null || val <= 0;
+            let disablePlus = val !== null && val >= round.cards;
+            if (field === 'won' && totalWon >= round.cards) {
+                disablePlus = true;
+            }
+
             return `
                 <div class="counter-box">
-                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1">−</button>
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1" ${disableMinus ? 'disabled' : ''}>−</button>
                     <span class="counter-val">${displayVal}</span>
-                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="1">+</button>
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="1" ${disablePlus ? 'disabled' : ''}>+</button>
                 </div>
             `;
         };
@@ -277,30 +301,40 @@ function renderGame() {
     });
 
     if (isAdmin) {
-        listDiv.querySelectorAll('.counter-btn').forEach(btn => {btn.addEventListener('click', () => {
-const pIdx = parseInt(btn.dataset.p, 10);
-const field = btn.dataset.f;
-const delta = parseInt(btn.dataset.delta, 10);
-const currentVal = state.scores[rIdx][pIdx][field];
-let newVal;
-if (currentVal === null) {
-newVal = 0;
-} else {
-newVal = currentVal + delta;
-if (newVal < 0) newVal = 0;
-if (newVal > round.cards) newVal = round.cards;
-}
-socket.emit('updateRoundData', {
-pin: myPin,
-roundIndex: rIdx,
-playerIndex: pIdx,
-field: field,
-value: newVal
-});
-});
-});
-}
-const head = document.getElementById('historyHead');
+        listDiv.querySelectorAll('.counter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pIdx = parseInt(btn.dataset.p, 10);
+                const field = btn.dataset.f;
+                const delta = parseInt(btn.dataset.delta, 10);
+                const currentVal = state.scores[rIdx][pIdx][field];
+                let newVal;
+
+                if (currentVal === null) {
+                    newVal = 0;
+                } else {
+                    newVal = currentVal + delta;
+                    if (newVal < 0) newVal = 0;
+                    if (newVal > round.cards) newVal = round.cards;
+                }
+
+                // Bloqueo extra para no superar el total de cartas en las bazas ganadas
+                if (field === 'won' && delta > 0) {
+                    const otherWon = totalWon - (currentVal || 0);
+                    if (otherWon + newVal > round.cards) return;
+                }
+
+                socket.emit('updateRoundData', {
+                    pin: myPin,
+                    roundIndex: rIdx,
+                    playerIndex: pIdx,
+                    field: field,
+                    value: newVal
+                });
+            });
+        });
+    }
+
+    const head = document.getElementById('historyHead');
     const body = document.getElementById('historyBody');
 
     head.innerHTML = `<tr><th>Ronda</th>${state.players.map(p => `<th>${p}</th>`).join('')}</tr>`;
@@ -316,3 +350,4 @@ const head = document.getElementById('historyHead');
         `;
     }).join('');
 }
+   

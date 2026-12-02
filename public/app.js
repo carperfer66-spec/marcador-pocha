@@ -183,7 +183,7 @@ function renderGame() {
     const round = state.rounds[rIdx];
     const turnOrder = getTurnOrder(round.manoIndex, state.players.length);
 
-    // 1. CLASIFICACIÓN ORDENADA DE MAYOR A MENOR (TIPO LIGA)
+    // 1. Clasificación ordenada de mayor a menor (tipo liga)
     const ranking = state.players.map((name, pIdx) => {
         const total = state.scores.reduce((acc, rScores) => acc + (rScores[pIdx]?.points || 0), 0);
         return { name, total };
@@ -192,7 +192,8 @@ function renderGame() {
     const totalsDiv = document.getElementById('scoreboardTotals');
     totalsDiv.innerHTML = ranking.map((item, pos) => `
         <div class="player-score-box">
-            <div class="name"><strong>${pos + 1}º</strong> ${item.name}</div>
+            <div class="rank">${pos + 1}º</div>
+            <div class="name">${item.name}</div>
             <div class="pts">${item.total}</div>
         </div>
     `).join('');
@@ -238,7 +239,7 @@ function renderGame() {
         </div>
     `;
 
-    // 2. CONTROLES CON BOTONES + Y - PARA CADA CASILLA
+    // 2. Controles con botones + y - para cada casilla
     turnOrder.forEach((pIdx, orderPos) => {
         const player = state.players[pIdx];
         const entry = roundScores[pIdx];
@@ -254,12 +255,12 @@ function renderGame() {
 
         const createStepper = (field, val) => {
             const displayVal = val !== null ? val : '-';
-            if (!isAdmin) return `<div class="val-display">${displayVal}</div>`;
+            if (!isAdmin) return `<div class="counter-val">${displayVal}</div>`;
             return `
-                <div class="stepper">
-                    <button type="button" class="step-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1">−</button>
-                    <span class="val-display">${displayVal}</span>
-                    <button type="button" class="step-btn" data-p="${pIdx}" data-f="${field}" data-delta="1">+</button>
+                <div class="counter-box">
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1">−</button>
+                    <span class="counter-val">${displayVal}</span>
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="1">+</button>
                 </div>
             `;
         };
@@ -276,14 +277,14 @@ function renderGame() {
     });
 
     if (isAdmin) {
-        listDiv.querySelectorAll('.step-btn').forEach(btn => {btn.addEventListener('click', () => {
+        listDiv.querySelectorAll('.counter-btn').forEach(btn => {btn.addEventListener('click', () => {
 const pIdx = parseInt(btn.dataset.p, 10);
 const field = btn.dataset.f;
 const delta = parseInt(btn.dataset.delta, 10);
 const currentVal = state.scores[rIdx][pIdx][field];
 let newVal;
 if (currentVal === null) {
-newVal = delta > 0 ? 0 : 0; // Primer toque inicializa en 0
+newVal = 0;
 } else {
 newVal = currentVal + delta;
 if (newVal < 0) newVal = 0;

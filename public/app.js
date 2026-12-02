@@ -276,7 +276,7 @@ const roundScores = state.scores[rIdx];
             // Desactivar botones si se alcanzan los límites
             const disableMinus = val === null || val <= 0;
             let disablePlus = val !== null && val >= round.cards;
-            if (field === 'won' && totalWon >= round.cards) {
+            if (field === 'won' && val !== null && totalWon >= round.cards) {
                 disablePlus = true;
             }
 

@@ -26,16 +26,24 @@ input, select { width: 100%; padding: 10px; border-radius: 6px; border: 1px soli
 #unlockContainer input { margin-bottom: 0; }
 #adminControls { display: flex; justify-content: space-between; align-items: center; width: 100%; }
 
-.totals-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
-.player-score-box { background: #0f172a; padding: 10px; border-radius: 8px; text-align: center; border: 1px solid #334155; }
-.player-score-box .name { font-size: 0.85rem; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.player-score-box .pts { font-size: 1.4rem; font-weight: bold; color: #4ade80; }
+/* Clasificación estilo liga */
+.totals-grid { display: flex; flex-direction: column; gap: 6px; }
+.player-score-box { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 8px 12px; border-radius: 8px; border: 1px solid #334155; }
+.player-score-box .rank { font-weight: bold; color: #38bdf8; width: 28px; }
+.player-score-box .name { flex: 1; font-size: 0.95rem; color: #f8fafc; text-align: left; }
+.player-score-box .pts { font-size: 1.15rem; font-weight: bold; color: #4ade80; }
 
 .round-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; text-align: center; }
 .rule-tag { display: inline-block; background: #0284c7; color: white; padding: 3px 8px; border-radius: 4px; font-size: 0.8rem; margin-top: 4px; }
 
-.player-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 8px; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; }
-.player-row input { margin: 0; text-align: center; padding: 8px 4px; }
+/* Filas de jugadores y botones + / - */
+.player-row { display: grid; grid-template-columns: 1.5fr 1.2fr 1.2fr 0.6fr; gap: 6px; align-items: center; padding: 8px 0; border-bottom: 1px solid #334155; }
+.counter-box { display: flex; align-items: center; justify-content: center; gap: 4px; }
+.counter-btn { background: #334155; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; width: 30px; height: 32px; font-size: 1.1rem; font-weight: bold; cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0; }
+.counter-btn:active { background: #38bdf8; color: #0f172a; }
+.counter-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.counter-val { min-width: 22px; text-align: center; font-weight: bold; font-size: 1rem; }
+
 .mano-tag { background: #eab308; color: #422006; font-size: 0.7rem; padding: 2px 5px; border-radius: 4px; font-weight: bold; margin-left: 4px; }
 
 .warning { background: #7f1d1d; color: #fecaca; padding: 8px; border-radius: 6px; font-size: 0.85rem; margin-bottom: 10px; text-align: center; }

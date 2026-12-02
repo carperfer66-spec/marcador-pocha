@@ -1,0 +1,16 @@
+{
+  "name": "La Pocha Online",
+  "short_name": "Pocha",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#12181b",
+  "theme_color": "#12181b",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "https://flaticon.com",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

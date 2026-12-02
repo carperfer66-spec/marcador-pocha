@@ -301,14 +301,18 @@ value: newVal
 });
 }
 const head = document.getElementById('historyHead');
-const body = document.getElementById('historyBody');
-head.innerHTML = <tr><th>Ronda</th>${state.players.map(p => ${p}).join('')}</tr>;
-body.innerHTML = state.rounds.map((r, idx) => {
-const rowScores = state.scores[idx];
-return `
-\({r.cards}</strong> <small>(\){r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'})
-${rowScores.map(s => `
-{s.bid !== null ? `{s.bid}/\({s.won ?? '?'} (\){s.points})` : '-'}`).join('')}
-`;
-}).join('');
+    const body = document.getElementById('historyBody');
+
+    head.innerHTML = `<tr><th>Ronda</th>${state.players.map(p => `<th>${p}</th>`).join('')}</tr>`;
+    body.innerHTML = state.rounds.map((r, idx) => {
+        const rowScores = state.scores[idx];
+        return `
+            <tr class="${idx === rIdx ? 'active-row' : ''}">
+                <td><strong>${r.cards}</strong> <small>(${r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'})</small></td>
+                ${rowScores.map(s => `
+                    <td>${s.bid !== null ? `${s.bid}/${s.won ?? '?'} (${s.points})` : '-'}</td>
+                `).join('')}
+            </tr>
+        `;
+    }).join('');
 }

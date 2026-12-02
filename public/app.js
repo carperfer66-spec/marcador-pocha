@@ -3,7 +3,6 @@ const socket = io();
 let state = null;
 let myPin = localStorage.getItem('pochaAdminPin') || null;
 let isAdmin = false;
-let pendingFocus = null;
 
 const setupScreen = document.getElementById('setupScreen');
 const gameScreen = document.getElementById('gameScreen');
@@ -33,7 +32,7 @@ function generatePochaRounds(numPlayers) {
     else if (numPlayers === 7) maxCards = 5;
     else if (numPlayers === 8) maxCards = 5;
 
-    const rounds = new Array();
+    const rounds = [];
     let dealerIndex = 0;
 
     const addRound = (cards, type, label) => {
@@ -81,7 +80,7 @@ document.getElementById('startBtn').addEventListener('click', () => {
     const pin = document.getElementById('setupPin').value.trim();
     if (!pin) return alert('Por favor, escribe un PIN de administrador.');
 
-    const players = new Array();
+    const players = [];
     for (let i = 0; i < count; i++) {
         const val = document.getElementById(`player_${i}`).value.trim();
         players.push(val || `Jugador ${i + 1}`);
@@ -116,13 +115,11 @@ document.getElementById('resetBtn').addEventListener('click', () => {
 
 document.getElementById('prevRoundBtn').addEventListener('click', () => {
     if (state.currentRoundIndex > 0) {
-        pendingFocus = null;
         socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex - 1 });
     }
 });
 document.getElementById('nextRoundBtn').addEventListener('click', () => {
     if (state.currentRoundIndex < state.rounds.length - 1) {
-        pendingFocus = null;
         socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1 });
     }
 });
@@ -173,27 +170,11 @@ function updateBadge() {
 }
 
 function getTurnOrder(manoIndex, totalPlayers) {
-    const order = new Array();
+    const order = [];
     for (let i = 0; i < totalPlayers; i++) {
         order.push((manoIndex + i) % totalPlayers);
     }
     return order;
-}
-
-function getNextTarget(currentOrderPos, field, turnOrder) {
-    const totalPlayers = turnOrder.length;
-    if (field === 'bid') {
-        if (currentOrderPos + 1 < totalPlayers) {
-            return { p: turnOrder[currentOrderPos + 1], f: 'bid' };
-        } else {
-            return { p: turnOrder[0], f: 'won' };
-        }
-    } else if (field === 'won') {
-        if (currentOrderPos + 1 < totalPlayers) {
-            return { p: turnOrder[currentOrderPos + 1], f: 'won' };
-        }
-    }
-    return null;
 }
 
 function renderGame() {
@@ -202,15 +183,17 @@ function renderGame() {
     const round = state.rounds[rIdx];
     const turnOrder = getTurnOrder(round.manoIndex, state.players.length);
 
-    const totals = state.players.map((_, pIdx) => {
-        return state.scores.reduce((acc, rScores) => acc + (rScores[pIdx]?.points || 0), 0);
-    });
+    // 1. CLASIFICACIÓN ORDENADA DE MAYOR A MENOR (TIPO LIGA)
+    const ranking = state.players.map((name, pIdx) => {
+        const total = state.scores.reduce((acc, rScores) => acc + (rScores[pIdx]?.points || 0), 0);
+        return { name, total };
+    }).sort((a, b) => b.total - a.total);
 
     const totalsDiv = document.getElementById('scoreboardTotals');
-    totalsDiv.innerHTML = state.players.map((name, idx) => `
+    totalsDiv.innerHTML = ranking.map((item, pos) => `
         <div class="player-score-box">
-            <div class="name">${name}</div>
-            <div class="pts">${totals[idx]}</div>
+            <div class="name"><strong>${pos + 1}º</strong> ${item.name}</div>
+            <div class="pts">${item.total}</div>
         </div>
     `).join('');
 
@@ -255,12 +238,12 @@ function renderGame() {
         </div>
     `;
 
+    // 2. CONTROLES CON BOTONES + Y - PARA CADA CASILLA
     turnOrder.forEach((pIdx, orderPos) => {
         const player = state.players[pIdx];
         const entry = roundScores[pIdx];
         const isMano = orderPos === 0;
         const isPostre = orderPos === turnOrder.length - 1;
-        const isLastInput = isPostre;
 
         const row = document.createElement('div');
         row.className = 'player-row';
@@ -269,16 +252,22 @@ function renderGame() {
         if (isMano) roleTag = '<span class="mano-tag">MANO</span>';
         else if (isPostre) roleTag = '<span class="mano-tag" style="background:#475569; color:#f8fafc;">POSTRE</span>';
 
+        const createStepper = (field, val) => {
+            const displayVal = val !== null ? val : '-';
+            if (!isAdmin) return `<div class="val-display">${displayVal}</div>`;
+            return `
+                <div class="stepper">
+                    <button type="button" class="step-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1">−</button>
+                    <span class="val-display">${displayVal}</span>
+                    <button type="button" class="step-btn" data-p="${pIdx}" data-f="${field}" data-delta="1">+</button>
+                </div>
+            `;
+        };
+
         row.innerHTML = `
             <div>${player} ${roleTag}</div>
-            <div>
-                <input type="number" inputmode="numeric" enterkeyhint="next" min="0" max="${round.cards}" 
-                value="${entry.bid ?? ''}" ${!isAdmin ? 'disabled' : ''} data-p="${pIdx}" data-pos="${orderPos}" data-f="bid">
-            </div>
-            <div>
-                <input type="number" inputmode="numeric" enterkeyhint="${isLastInput ? 'done' : 'next'}" min="0" max="${round.cards}" 
-                value="${entry.won ?? ''}" ${!isAdmin ? 'disabled' : ''} data-p="${pIdx}" data-pos="${orderPos}" data-f="won">
-            </div>
+            <div>${createStepper('bid', entry.bid)}</div>
+            <div>${createStepper('won', entry.won)}</div>
             <div style="text-align:center; font-weight:bold; color:${entry.points >= 0 ? '#4ade80' : '#f87171'};">
                 ${entry.bid !== null && entry.won !== null ? entry.points : '-'}
             </div>
@@ -287,73 +276,38 @@ function renderGame() {
     });
 
     if (isAdmin) {
-        listDiv.querySelectorAll('input').forEach(inp => {
-            inp.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter' || e.keyCode === 13) {
-                    e.preventDefault();
-                    const pIdx = parseInt(inp.dataset.p, 10);
-                    const orderPos = parseInt(inp.dataset.pos, 10);
-                    const field = inp.dataset.f;
-                    const next = getNextTarget(orderPos, field, turnOrder);
-                    
-                    pendingFocus = next;
-
-                    socket.emit('updateRoundData', {
-                        pin: myPin,
-                        roundIndex: rIdx,
-                        playerIndex: pIdx,
-                        field: field,
-                        value: inp.value
-                    });
-
-                    if (next) {
-                        const nextEl = listDiv.querySelector(`input[data-p="${next.p}"][data-f="${next.f}"]`);
-                        if (nextEl) {
-                            nextEl.focus();
-                            nextEl.select();
-                        }
-                    } else {
-                        inp.blur();
-                    }
-                }
-            });
-
-            inp.addEventListener('change', (e) => {
-                const pIdx = parseInt(e.target.dataset.p, 10);
-                const field = e.target.dataset.f;
-                socket.emit('updateRoundData', {
-                    pin: myPin,
-                    roundIndex: rIdx,
-                    playerIndex: pIdx,
-                    field: field,
-                    value: e.target.value
-                });
-            });
-        });
-
-        if (pendingFocus) {
-            const targetEl = listDiv.querySelector(`input[data-p="${pendingFocus.p}"][data-f="${pendingFocus.f}"]`);
-            if (targetEl) {
-                targetEl.focus();
-                targetEl.select();
-            }
-            pendingFocus = null;
-        }
-    }
-
-    const head = document.getElementById('historyHead');
-    const body = document.getElementById('historyBody');
-
-    head.innerHTML = `<tr><th>Ronda</th>${state.players.map(p => `<th>${p}</th>`).join('')}</tr>`;
-    body.innerHTML = state.rounds.map((r, idx) => {
-        const rowScores = state.scores[idx];
-        return `
-            <tr class="${idx === rIdx ? 'active-row' : ''}">
-                <td><strong>${r.cards}</strong> <small>(${r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'})</small></td>
-                ${rowScores.map(s => `
-                    <td>${s.bid !== null ? `${s.bid}/${s.won ?? '?'} (${s.points})` : '-'}</td>
-                `).join('')}
-            </tr>
-        `;
-    }).join('');
+        listDiv.querySelectorAll('.step-btn').forEach(btn => {btn.addEventListener('click', () => {
+const pIdx = parseInt(btn.dataset.p, 10);
+const field = btn.dataset.f;
+const delta = parseInt(btn.dataset.delta, 10);
+const currentVal = state.scores[rIdx][pIdx][field];
+let newVal;
+if (currentVal === null) {
+newVal = delta > 0 ? 0 : 0; // Primer toque inicializa en 0
+} else {
+newVal = currentVal + delta;
+if (newVal < 0) newVal = 0;
+if (newVal > round.cards) newVal = round.cards;
+}
+socket.emit('updateRoundData', {
+pin: myPin,
+roundIndex: rIdx,
+playerIndex: pIdx,
+field: field,
+value: newVal
+});
+});
+});
+}
+const head = document.getElementById('historyHead');
+const body = document.getElementById('historyBody');
+head.innerHTML = <tr><th>Ronda</th>${state.players.map(p => ${p}).join('')}</tr>;
+body.innerHTML = state.rounds.map((r, idx) => {
+const rowScores = state.scores[idx];
+return `
+\({r.cards}</strong> <small>(\){r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'})
+${rowScores.map(s => `
+{s.bid !== null ? `{s.bid}/\({s.won ?? '?'} (\){s.points})` : '-'}`).join('')}
+`;
+}).join('');
 }

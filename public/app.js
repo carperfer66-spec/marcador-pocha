@@ -23,8 +23,32 @@ function renderPlayerNameInputs() {
 }
 numPlayersSelect.addEventListener('change', renderPlayerNameInputs);
 renderPlayerNameInputs();
+const maxRoundsCountSelect = document.getElementById('maxRoundsCount');
+const maxRoundsTrumpsContainer = document.getElementById('maxRoundsTrumpsContainer');
 
-function generatePochaRounds(numPlayers) {
+function renderTrumpSelectors() {
+    const count = parseInt(maxRoundsCountSelect.value, 10);
+    const defaultTypes = ['normal', 'elige', 'sin_pinte'];
+    maxRoundsTrumpsContainer.innerHTML = '';
+
+    for (let i = 0; i < count; i++) {
+        const div = document.createElement('div');
+        div.innerHTML = `
+            <label style="font-size: 0.9rem; color: #cbd5e1;">Pinte de la Vuelta ${i + 1}:</label>
+            <select class="max-round-trump-select">
+                <option value="normal" ${defaultTypes[i] === 'normal' ? 'selected' : ''}>Pinta normal</option>
+                <option value="elige" ${defaultTypes[i] === 'elige' ? 'selected' : ''}>Pinta el mano</option>
+                <option value="sin_pinte" ${defaultTypes[i] === 'sin_pinte' ? 'selected' : ''}>No hay pinte</option>
+            </select>
+        `;
+        maxRoundsTrumpsContainer.appendChild(div);
+    }
+}
+
+maxRoundsCountSelect.addEventListener('change', renderTrumpSelectors);
+renderTrumpSelectors();
+
+function generatePochaRounds(numPlayers, allManoOneCard, selectedTrumps) {
     let maxCards = 0;
     if (numPlayers === 4) maxCards = 10;
     else if (numPlayers === 5) maxCards = 8;
@@ -46,7 +70,8 @@ function generatePochaRounds(numPlayers) {
         dealerIndex++;
     };
 
-    for (let i = 0; i < numPlayers; i++) {
+    const oneCardCount = allManoOneCard ? numPlayers : 1;
+    for (let i = 0; i < oneCardCount; i++) {
         addRound(1, 'normal', '1 Carta (Subida) - Pinta normal');
     }
 
@@ -54,21 +79,28 @@ function generatePochaRounds(numPlayers) {
         addRound(c, 'normal', `${c} Cartas - Pinta normal`);
     }
 
-    for (let i = 0; i < numPlayers; i++) {
-        addRound(maxCards, 'normal', `${maxCards} Cartas (Vuelta 1/3) - Pinta normal`);
-    }
-    for (let i = 0; i < numPlayers; i++) {
-        addRound(maxCards, 'elige', `${maxCards} Cartas (Vuelta 2/3) - Elige el mano`);
-    }
-    for (let i = 0; i < numPlayers; i++) {
-        addRound(maxCards, 'sin_pinte', `${maxCards} Cartas (Vuelta 3/3) - SIN PINTE`);
-    }
+    const totalVueltas = selectedTrumps.length;
+    const typeNames = {
+        normal: 'Pinta normal',
+        elige: 'Elige el mano',
+        sin_pinte: 'SIN PINTE'
+    };
+
+    selectedTrumps.forEach((trumpType, idx) => {
+        for (let i = 0; i < numPlayers; i++) {
+            addRound(
+                maxCards,
+                trumpType,
+                `${maxCards} Cartas (Vuelta ${idx + 1}/${totalVueltas}) - ${typeNames[trumpType]}`
+            );
+        }
+    });
 
     for (let c = maxCards - 1; c >= 2; c--) {
         addRound(c, 'normal', `${c} Cartas - Pinta normal`);
     }
 
-    for (let i = 0; i < numPlayers; i++) {
+    for (let i = 0; i < oneCardCount; i++) {
         addRound(1, 'normal', '1 Carta (Bajada) - Pinta normal');
     }
 
@@ -86,12 +118,17 @@ document.getElementById('startBtn').addEventListener('click', () => {
         players.push(val || `Jugador ${i + 1}`);
     }
 
-    const rounds = generatePochaRounds(count);
+    const allManoOneCard = document.getElementById('allManoOneCard').checked;
+    const trumpSelects = document.querySelectorAll('.max-round-trump-select');
+    const selectedTrumps = Array.from(trumpSelects).map(s => s.value);
+
+    const rounds = generatePochaRounds(count, allManoOneCard, selectedTrumps);
     myPin = pin;
     localStorage.setItem('pochaAdminPin', pin);
 
     socket.emit('startGame', { pin, players, rounds });
 });
+
 
 document.getElementById('unlockBtn').addEventListener('click', () => {
     const pinInput = document.getElementById('loginPin').value.trim();

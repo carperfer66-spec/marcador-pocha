@@ -28,7 +28,27 @@
         </select>
 
         <div id="playerInputs"></div>
+<div style="margin: 15px 0; padding: 12px; background: rgba(255,255,255,0.05); border-radius: 8px; text-align: left;">
+    
+    <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; cursor: pointer;">
+        <input type="checkbox" id="allManoOneCard" checked style="width: auto; margin: 0;">
+        <span>Todos son mano en las rondas de 1 carta (subida y bajada)</span>
+    </label>
 
+    <label for="maxRoundsCount" style="display: block; margin-bottom: 5px;">
+        Vueltas con todas las cartas:
+    </label>
+    <select id="maxRoundsCount">
+        <option value="1">1 vuelta entera</option>
+        <option value="2">2 vueltas enteras</option>
+        <option value="3" selected>3 vueltas enteras</option>
+    </select>
+
+    <div id="maxRoundsTrumpsContainer" style="margin-top: 10px; display: flex; flex-direction: column; gap: 8px;"></div>
+
+</div>
+
+        
         <label>PIN de Administrador (para que solo tú cargues datos):</label>
         <input type="password" id="setupPin" placeholder="Ej: 1234" maxlength="6">
 

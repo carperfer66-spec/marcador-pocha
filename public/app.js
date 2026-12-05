@@ -58,7 +58,6 @@ function generatePochaRounds(numPlayers, allManoOneCard, selectedTrumps) {
     else if (numPlayers === 8) maxCards = 5;
 
     const rounds = [];
-    // Elegimos al azar quién empieza siendo mano en la primera ronda
     let dealerIndex = Math.floor(Math.random() * numPlayers);
 
     const addRound = (cards, type, label) => {
@@ -192,7 +191,6 @@ socket.on('stateUpdate', (newState) => {
         renderGame();
     }
 });
-
 function updateBadge() {
     if (isAdmin) {
         roleBadge.textContent = '👑 Administrador';
@@ -221,7 +219,6 @@ function renderGame() {
     const round = state.rounds[rIdx];
     const turnOrder = getTurnOrder(round.manoIndex, state.players.length);
 
-    // 1. Clasificación ordenada de mayor a menor (tipo liga)
     const ranking = state.players.map((name, pIdx) => {
         const total = state.scores.reduce((acc, rScores) => acc + (rScores[pIdx]?.points || 0), 0);
         return { name, total };
@@ -268,7 +265,6 @@ function renderGame() {
     const warningDiv = document.getElementById('validationWarning');
     let warnings = [];
 
-    // Aviso automático para el último jugador (POSTRE) cuando todos los demás ya han pedido
     const postreIdx = turnOrder[turnOrder.length - 1];
     const postreName = state.players[postreIdx];
     let othersAllBid = true;
@@ -283,96 +279,132 @@ function renderGame() {
             }
         }
     });
-if (othersAllBid) {
-const forbiddenBid = round.cards - bidsWithoutPostre;
-if (forbiddenBid >= 0 && forbiddenBid <= round.cards) {
-const textoBaza = forbiddenBid === 1 ? 'baza' : 'bazas';
-warnings.push(📢 Turno de <strong>${postreName}</strong> (POSTRE): <strong>NO puede pedir ${forbiddenBid} ${textoBaza}</strong>.);
-} else {
-warnings.push(✅ Turno de <strong>${postreName}</strong> (POSTRE): Puede pedir cualquier cantidad.);
-}
-}
-if (allBid && totalBids === round.cards) {
-warnings.push(⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. No puede cuadrar.);
-}
-if (totalWon > round.cards) {
-warnings.push(❌ Error: Hay ${totalWon} bazas ganadas, pero solo se repartieron ${round.cards} cartas.);
-} else if (allWon && totalWon < round.cards) {
-warnings.push(⚠️ Faltan bazas por asignar: se han apuntado ${totalWon} de ${round.cards} cartas.);
-}
-if (warnings.length > 0) {
-warningDiv.innerHTML = warnings.join('
-');
-warningDiv.classList.remove('hidden');
-} else {
-warningDiv.classList.add('hidden');
-}
-const listDiv = document.getElementById('roundInputsList');
-listDiv.innerHTML = <div class="player-row" style="font-weight:bold; font-size:0.8rem; color:#94a3b8;"> <div>Turno (Orden)</div> <div style="text-align:center;">Pide</div> <div style="text-align:center;">Gana</div> <div style="text-align:center;">Pts</div> </div>;
-// 2. Controles con botones + y - para cada casilla
-turnOrder.forEach((pIdx, orderPos) => {
-const player = state.players[pIdx];
-const entry = roundScores[pIdx];
-const isMano = orderPos === 0;
-const isPostre = orderPos === turnOrder.length - 1;
-const row = document.createElement('div');
-row.className = 'player-row';
-let roleTag = '';
-if (isMano) roleTag = 'MANO';
-else if (isPostre) roleTag = 'POSTRE';
-const createStepper = (field, val) => {
-const displayVal = val !== null ? val : '-';
-if (!isAdmin) return <div class="counter-val">${displayVal}</div>;
-// Desactivar botones si se alcanzan los límites
-const disableMinus = val === null || val <= 0;
-let disablePlus = val !== null && val >= round.cards;
-if (field === 'won' && val !== null && totalWon >= round.cards) {
-disablePlus = true;
-}
-return <div class="counter-box"> <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1" ${disableMinus ? 'disabled' : ''}>−</button> <span class="counter-val">${displayVal}</span> <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="1" ${disablePlus ? 'disabled' : ''}>+</button> </div>;
-};
-row.innerHTML = <div>${player} ${roleTag}</div> <div>${createStepper('bid', entry.bid)}</div> <div>${createStepper('won', entry.won)}</div> <div style="text-align:center; font-weight:bold; color:${entry.points >= 0 ? '#4ade80' : '#f87171'};"> ${entry.bid !== null && entry.won !== null ? entry.points : '-'} </div>;
-listDiv.appendChild(row);
-});
-if (isAdmin) {
-listDiv.querySelectorAll('.counter-btn').forEach(btn => {
-btn.addEventListener('click', () => {
-const pIdx = parseInt(btn.dataset.p, 10);
-const field = btn.dataset.f;
-const delta = parseInt(btn.dataset.delta, 10);
-const currentVal = state.scores[rIdx][pIdx][field];
-let newVal;
-if (currentVal === null) {
-newVal = 0;
-} else {
-newVal = currentVal + delta;
-if (newVal < 0) newVal = 0;
-if (newVal > round.cards) newVal = round.cards;
-}
-// Bloqueo extra para no superar el total de cartas en las bazas ganadas
-if (field === 'won' && delta > 0) {
-const otherWon = totalWon - (currentVal || 0);
-if (otherWon + newVal > round.cards) return;
-}
-socket.emit('updateRoundData', {
-pin: myPin,
-roundIndex: rIdx,
-playerIndex: pIdx,
-field: field,
-value: newVal
-});
-});
-});
-}
-const head = document.getElementById('historyHead');
-const body = document.getElementById('historyBody');
-head.innerHTML = <tr><th>Ronda</th>${state.players.map(p => ${p}).join('')}</tr>;
-body.innerHTML = state.rounds.map((r, idx) => {
-const rowScores = state.scores[idx];
-return `
-\({r.cards}</strong> <small>(\){r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'})
-${rowScores.map(s => `
-{s.bid !== null ? `{s.bid}/\({s.won ?? '?'} (\){s.points})` : '-'}`).join('')}
-`;
-}).join('');
+
+    if (othersAllBid) {
+        const forbiddenBid = round.cards - bidsWithoutPostre;
+        if (forbiddenBid >= 0 && forbiddenBid <= round.cards) {
+            const textoBaza = forbiddenBid === 1 ? 'baza' : 'bazas';
+            warnings.push(`📢 Turno de <strong>${postreName}</strong> (POSTRE): <strong>NO puede pedir ${forbiddenBid} ${textoBaza}</strong>.`);
+        } else {
+            warnings.push(`✅ Turno de <strong>${postreName}</strong> (POSTRE): Puede pedir cualquier cantidad.`);
+        }
+    }
+
+    if (allBid && totalBids === round.cards) {
+        warnings.push(`⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. No puede cuadrar.`);
+    }
+    if (totalWon > round.cards) {
+        warnings.push(`❌ Error: Hay ${totalWon} bazas ganadas, pero solo se repartieron ${round.cards} cartas.`);
+    } else if (allWon && totalWon < round.cards) {
+        warnings.push(`⚠️ Faltan bazas por asignar: se han apuntado ${totalWon} de ${round.cards} cartas.`);
+    }
+
+    if (warnings.length > 0) {
+        warningDiv.innerHTML = warnings.join('<br>');
+        warningDiv.classList.remove('hidden');
+    } else {
+        warningDiv.classList.add('hidden');
+    }
+
+    const listDiv = document.getElementById('roundInputsList');
+    listDiv.innerHTML = `
+        <div class="player-row" style="font-weight:bold; font-size:0.8rem; color:#94a3b8;">
+            <div>Turno (Orden)</div>
+            <div style="text-align:center;">Pide</div>
+            <div style="text-align:center;">Gana</div>
+            <div style="text-align:center;">Pts</div>
+        </div>
+    `;
+
+    turnOrder.forEach((pIdx, orderPos) => {
+        const player = state.players[pIdx];
+        const entry = roundScores[pIdx];
+        const isMano = orderPos === 0;
+        const isPostre = orderPos === turnOrder.length - 1;
+
+        const row = document.createElement('div');
+        row.className = 'player-row';
+
+        let roleTag = '';
+        if (isMano) roleTag = '<span class="mano-tag">MANO</span>';
+        else if (isPostre) roleTag = '<span class="mano-tag" style="background:#475569; color:#f8fafc;">POSTRE</span>';
+
+        const createStepper = (field, val) => {
+            const displayVal = val !== null ? val : '-';
+            if (!isAdmin) return `<div class="counter-val">${displayVal}</div>`;
+
+            const disableMinus = val === null || val <= 0;
+            let disablePlus = val !== null && val >= round.cards;
+            if (field === 'won' && val !== null && totalWon >= round.cards) {
+                disablePlus = true;
+            }
+
+            return `
+                <div class="counter-box">
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1" ${disableMinus ? 'disabled' : ''}>−</button>
+                    <span class="counter-val">${displayVal}</span>
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="1" ${disablePlus ? 'disabled' : ''}>+</button>
+                </div>
+            `;
+        };
+
+        row.innerHTML = `
+            <div>${player} ${roleTag}</div>
+            <div>${createStepper('bid', entry.bid)}</div>
+            <div>${createStepper('won', entry.won)}</div>
+            <div style="text-align:center; font-weight:bold; color:${entry.points >= 0 ? '#4ade80' : '#f87171'};">
+                ${entry.bid !== null && entry.won !== null ? entry.points : '-'}
+            </div>
+        `;
+        listDiv.appendChild(row);
+    });
+
+    if (isAdmin) {
+        listDiv.querySelectorAll('.counter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pIdx = parseInt(btn.dataset.p, 10);
+                const field = btn.dataset.f;
+                const delta = parseInt(btn.dataset.delta, 10);
+                const currentVal = state.scores[rIdx][pIdx][field];
+                let newVal;
+
+                if (currentVal === null) {
+                    newVal = 0;
+                } else {
+                    newVal = currentVal + delta;
+                    if (newVal < 0) newVal = 0;
+                    if (newVal > round.cards) newVal = round.cards;
+                }
+
+                if (field === 'won' && delta > 0) {
+                    const otherWon = totalWon - (currentVal || 0);
+                    if (otherWon + newVal > round.cards) return;
+                }
+
+                socket.emit('updateRoundData', {
+                    pin: myPin,
+                    roundIndex: rIdx,
+                    playerIndex: pIdx,
+                    field: field,
+                    value: newVal
+                });
+            });
+        });
+    }
+
+    const head = document.getElementById('historyHead');
+    const body = document.getElementById('historyBody');
+
+    head.innerHTML = `<tr><th>Ronda</th>${state.players.map(p => `<th>${p}</th>`).join('')}</tr>`;
+    body.innerHTML = state.rounds.map((r, idx) => {
+        const rowScores = state.scores[idx];
+        return `
+            <tr class="${idx === rIdx ? 'active-row' : ''}">
+                <td><strong>${r.cards}</strong> <small>(${r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'})</small></td>
+                ${rowScores.map(s => `
+                    <td>${s.bid !== null ? `${s.bid}/${s.won ?? '?'} (${s.points})` : '-'}</td>
+                `).join('')}
+            </tr>
+        `;
+    }).join('');
 }

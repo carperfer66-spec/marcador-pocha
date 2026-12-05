@@ -16,6 +16,7 @@ let gameState = {
     players: [],
     rounds: [],
     currentRoundIndex: 0,
+    firstDealerIndex: 0,
     scores: []
 };
 
@@ -23,12 +24,16 @@ io.on('connection', (socket) => {
     socket.emit('stateUpdate', getPublicState());
 
     socket.on('startGame', ({ pin, players, rounds }) => {
+        // Elegimos un jugador al azar para empezar
+        const randomStart = Math.floor(Math.random() * players.length);
+
         gameState = {
             started: true,
             adminPin: pin,
             players: players,
             rounds: rounds,
             currentRoundIndex: 0,
+            firstDealerIndex: randomStart,
             scores: Array(rounds.length).fill(null).map(() => 
                 Array(players.length).fill(null).map(() => ({ bid: null, won: null, points: 0 }))
             )
@@ -81,6 +86,7 @@ io.on('connection', (socket) => {
             players: [],
             rounds: [],
             currentRoundIndex: 0,
+            firstDealerIndex: 0,
             scores: []
         };
         io.emit('stateUpdate', getPublicState());

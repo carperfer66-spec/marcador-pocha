@@ -1,6 +1,6 @@
 {
-  "name": "Mi Super App",
-  "short_name": "MiApp",
+  "name": "Mi Marcador App",
+  "short_name": "Marcador Pocha",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

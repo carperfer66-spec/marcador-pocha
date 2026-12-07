@@ -22,7 +22,8 @@ let gameState = {
 // Calcula los puntos de una ronda y multiplica x2 si pinta Oros
 function calcularPuntosRonda(roundIndex) {
     const round = gameState.rounds[roundIndex];
-    const esDoble = gameState.doubleOros && round.extra === '🪙 Oros';
+    const esOros = Boolean(round.isOros) || round.extra === '🪙 Oros';
+    const esDoble = gameState.doubleOros && esOros;
     const multiplicador = esDoble ? 2 : 1;
 
     gameState.scores[roundIndex].forEach(entry => {
@@ -45,9 +46,8 @@ function rondaEstaOk(roundIndex) {
     const round = gameState.rounds[roundIndex];
     const roundScores = gameState.scores[roundIndex];
 
-    // 1. Si pinta el mano, O si está activo el doble en Oros y la ronda tiene pinte -> debe elegir palo
-    const necesitaPalo = (round.type === 'elige') || (gameState.doubleOros && round.type !== 'sin_pinte');
-    if (necesitaPalo && !round.extra) return false;
+    // 1. Solo obligamos a elegir palo si es ronda de "Elige el mano"
+    if (round.type === 'elige' && !round.extra) return false;
 
     // 2. Todos deben tener rellenas las bazas pedidas y ganadas
     const allBid = roundScores.every(s => s.bid !== null);
@@ -87,11 +87,18 @@ io.on('connection', (socket) => {
         callback({ valid: gameState.adminPin === pin });
     });
 
-    socket.on('updateRoundData', ({ pin, roundIndex, playerIndex, field, value, extraInfo }) => {
+    socket.on('updateRoundData', ({ pin, roundIndex, playerIndex, field, value, extraInfo, isOros }) => {
         if (pin !== gameState.adminPin) return;
 
-        if (extraInfo !== undefined) {
+        if (isOros !== undefined) {
+            gameState.rounds[roundIndex].isOros = Boolean(isOros);
+            calcularPuntosRonda(roundIndex);
+        } else if (extraInfo !== undefined) {
             gameState.rounds[roundIndex].extra = extraInfo;
+            // Si elige Oros en el desplegable, marcamos también isOros automáticamente
+            if (gameState.rounds[roundIndex].type === 'elige') {
+                gameState.rounds[roundIndex].isOros = (extraInfo === '🪙 Oros');
+            }
             calcularPuntosRonda(roundIndex);
         } else {
             const entry = gameState.scores[roundIndex][playerIndex];
@@ -105,7 +112,6 @@ io.on('connection', (socket) => {
     socket.on('changeRound', ({ pin, roundIndex }) => {
         if (pin !== gameState.adminPin) return;
 
-        // Si intenta ir hacia adelante, comprobar que la ronda actual esté OK
         if (roundIndex > gameState.currentRoundIndex) {
             if (!rondaEstaOk(gameState.currentRoundIndex)) {
                 return;

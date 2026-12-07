@@ -241,3 +241,198 @@ function renderGame() {
             <div class="pts">${item.total}</div>
         </div>
     `).join('');
+        document.getElementById('currentRoundTitle').textContent = `Ronda ${rIdx + 1} de ${state.rounds.length}`;
+    const isDoubleActive = state.doubleOros && round.extra === '🪙 Oros';
+    document.getElementById('currentRoundRules').textContent = 
+        round.label + (round.extra ? ` (${round.extra})` : '') + (isDoubleActive ? ' 🔥 ¡PUNTOS DOBLES!' : '');
+
+    const pinteContainer = document.getElementById('pinteSelectorContainer');
+    const pinteSelect = document.getElementById('pinteSelect');
+    const needsPinte = (round.type === 'elige') || (state.doubleOros && round.type !== 'sin_pinte');
+
+    if (needsPinte && isAdmin) {
+        pinteContainer.classList.remove('hidden');
+        pinteSelect.value = round.extra || '';
+    } else {
+        pinteContainer.classList.add('hidden');
+    }
+
+    const roundScores = state.scores[rIdx];
+    let totalBids = 0;
+    let allBid = true;
+    let totalWon = 0;
+    let allWon = true;
+
+    roundScores.forEach(s => {
+        if (s.bid === null) allBid = false;
+        else totalBids += s.bid;
+
+        if (s.won === null) allWon = false;
+        else totalWon += s.won;
+    });
+
+    const warningDiv = document.getElementById('validationWarning');
+    let warnings = [];
+
+    if (needsPinte && !round.extra) {
+        warnings.push(`🃏 Selecciona qué palo pinta en esta ronda.`);
+    }
+
+    const postreIdx = turnOrder[turnOrder.length - 1];
+    const postreName = state.players[postreIdx];
+    let othersAllBid = true;
+    let bidsWithoutPostre = 0;
+
+    turnOrder.forEach((pIdx, pos) => {
+        if (pos < turnOrder.length - 1) {
+            if (roundScores[pIdx].bid === null) {
+                othersAllBid = false;
+            } else {
+                bidsWithoutPostre += roundScores[pIdx].bid;
+            }
+        }
+    });
+
+    if (othersAllBid) {
+        const forbiddenBid = round.cards - bidsWithoutPostre;
+        if (forbiddenBid >= 0 && forbiddenBid <= round.cards) {
+            const textoBaza = forbiddenBid === 1 ? 'baza' : 'bazas';
+            warnings.push(`📢 Turno de <strong>${postreName}</strong> (POSTRE): <strong>NO puede pedir ${forbiddenBid} ${textoBaza}</strong>.`);
+        } else {
+            warnings.push(`✅ Turno de <strong>${postreName}</strong> (POSTRE): Puede pedir cualquier cantidad.`);
+        }
+    }
+
+    if (allBid && totalBids === round.cards) {
+        warnings.push(`⚠️ ¡Ojo! Se han pedido ${totalBids} bazas para ${round.cards} cartas. No puede cuadrar.`);
+    }
+    if (totalWon > round.cards) {
+        warnings.push(`❌ Error: Hay ${totalWon} bazas ganadas, pero solo se repartieron ${round.cards} cartas.`);
+    } else if (allWon && totalWon < round.cards) {
+        warnings.push(`⚠️ Faltan bazas por asignar: se han apuntado ${totalWon} de ${round.cards} cartas.`);
+    }
+
+    if (warnings.length > 0) {
+        warningDiv.innerHTML = warnings.join('<br>');
+        warningDiv.classList.remove('hidden');
+    } else {
+        warningDiv.classList.add('hidden');
+    }
+
+    // COMPROBAR SI ESTÁ TODO OK PARA MOSTRAR EL BOTÓN DE AVANZAR RONDA
+    const isPinteOk = !needsPinte || Boolean(round.extra);
+    const isRoundOk = isPinteOk && allBid && (totalBids !== round.cards) && allWon && (totalWon === round.cards);
+
+    document.getElementById('prevRoundBtn').disabled = !isAdmin || rIdx === 0;
+    document.getElementById('nextRoundBtn').disabled = !isAdmin || rIdx === state.rounds.length - 1 || !isRoundOk;
+
+    const advanceBtn = document.getElementById('advanceRoundOkBtn');
+    if (isAdmin && isRoundOk && rIdx < state.rounds.length - 1) {
+        advanceBtn.classList.remove('hidden');
+    } else {
+        advanceBtn.classList.add('hidden');
+    }
+
+    const listDiv = document.getElementById('roundInputsList');
+    listDiv.innerHTML = `
+        <div class="player-row" style="font-weight:bold; font-size:0.8rem; color:#94a3b8;">
+            <div>Turno (Orden)</div>
+            <div style="text-align:center;">Pide</div>
+            <div style="text-align:center;">Gana</div>
+            <div style="text-align:center;">Pts</div>
+        </div>
+    `;
+
+    turnOrder.forEach((pIdx, orderPos) => {
+        const player = state.players[pIdx];
+        const entry = roundScores[pIdx];
+        const isMano = orderPos === 0;
+        const isPostre = orderPos === turnOrder.length - 1;
+
+        const row = document.createElement('div');
+        row.className = 'player-row';
+
+        let roleTag = '';
+        if (isMano) roleTag = '<span class="mano-tag">MANO</span>';
+        else if (isPostre) roleTag = '<span class="mano-tag" style="background:#475569; color:#f8fafc;">POSTRE</span>';
+
+        const createStepper = (field, val) => {
+            const displayVal = val !== null ? val : '-';
+            if (!isAdmin) return `<div class="counter-val">${displayVal}</div>`;
+
+            const disableMinus = val === null || val <= 0;
+            let disablePlus = val !== null && val >= round.cards;
+            if (field === 'won' && val !== null && totalWon >= round.cards) {
+                disablePlus = true;
+            }
+
+            return `
+                <div class="counter-box">
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="-1" ${disableMinus ? 'disabled' : ''}>−</button>
+                    <span class="counter-val">${displayVal}</span>
+                    <button type="button" class="counter-btn" data-p="${pIdx}" data-f="${field}" data-delta="1" ${disablePlus ? 'disabled' : ''}>+</button>
+                </div>
+            `;
+        };
+
+        row.innerHTML = `
+            <div>${player} ${roleTag}</div>
+            <div>${createStepper('bid', entry.bid)}</div>
+            <div>${createStepper('won', entry.won)}</div>
+            <div style="text-align:center; font-weight:bold; color:${entry.points >= 0 ? '#4ade80' : '#f87171'};">
+                ${entry.bid !== null && entry.won !== null ? entry.points : '-'}
+            </div>
+        `;
+        listDiv.appendChild(row);
+    });
+
+    if (isAdmin) {
+        listDiv.querySelectorAll('.counter-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const pIdx = parseInt(btn.dataset.p, 10);
+                const field = btn.dataset.f;
+                const delta = parseInt(btn.dataset.delta, 10);
+                const currentVal = state.scores[rIdx][pIdx][field];
+                let newVal;
+
+                if (currentVal === null) {
+                    newVal = 0;
+                } else {
+                    newVal = currentVal + delta;
+                    if (newVal < 0) newVal = 0;
+                    if (newVal > round.cards) newVal = round.cards;
+                }
+
+                if (field === 'won' && delta > 0) {
+                    const otherWon = totalWon - (currentVal || 0);
+                    if (otherWon + newVal > round.cards) return;
+                }
+
+                socket.emit('updateRoundData', {
+                    pin: myPin,
+                    roundIndex: rIdx,
+                    playerIndex: pIdx,
+                    field: field,
+                    value: newVal
+                });
+            });
+        });
+    }
+    const head = document.getElementById('historyHead');
+    const body = document.getElementById('historyBody');
+
+    head.innerHTML = `<tr><th>Ronda</th>${state.players.map(p => `<th>${p}</th>`).join('')}</tr>`;
+    body.innerHTML = state.rounds.map((r, idx) => {
+        const rowScores = state.scores[idx];
+        const orosTag = (state.doubleOros && r.extra === '🪙 Oros') ? ' 🪙x2' : '';
+        return `
+            <tr class="${idx === rIdx ? 'active-row' : ''}">
+                <td><strong>${r.cards}</strong> <small>(${r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'}${orosTag})</small></td>
+                ${rowScores.map(s => `
+                    <td>${s.bid !== null ? `${s.bid}/${s.won ?? '?'} (${s.points})` : '-'}</td>
+                `).join('')}
+            </tr>
+        `;
+    }).join('');
+}
+

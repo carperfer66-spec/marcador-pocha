@@ -66,7 +66,8 @@ function generatePochaRounds(numPlayers, allManoOneCard, selectedTrumps) {
             type,
             label,
             manoIndex: dealerIndex % numPlayers,
-            extra: ''
+            extra: '',
+            isOros: false // Por defecto siempre NO son oros
         });
         dealerIndex++;
     };
@@ -120,7 +121,6 @@ document.getElementById('startBtn').addEventListener('click', () => {
     }
 
     const allManoOneCard = document.getElementById('allManoOneCard').checked;
-    // NUEVO: Leemos si marcó la casilla de Oros dobles
     const doubleOros = document.getElementById('doubleOrosCheck').checked;
     const trumpSelects = document.querySelectorAll('.max-round-trump-select');
     const selectedTrumps = Array.from(trumpSelects).map(s => s.value);
@@ -129,7 +129,6 @@ document.getElementById('startBtn').addEventListener('click', () => {
     myPin = pin;
     localStorage.setItem('pochaAdminPin', pin);
 
-    // Enviamos también doubleOros al servidor
     socket.emit('startGame', { pin, players, rounds, doubleOros });
 });
 
@@ -166,7 +165,6 @@ function goToNextRound() {
 }
 
 document.getElementById('nextRoundBtn').addEventListener('click', goToNextRound);
-// NUEVO: El botón verde grande de abajo hace lo mismo
 document.getElementById('advanceRoundOkBtn').addEventListener('click', goToNextRound);
 
 document.getElementById('pinteSelect').addEventListener('change', (e) => {
@@ -174,6 +172,15 @@ document.getElementById('pinteSelect').addEventListener('change', (e) => {
         pin: myPin,
         roundIndex: state.currentRoundIndex,
         extraInfo: e.target.value
+    });
+});
+
+// Evento para el check rápido de Oros
+document.getElementById('roundIsOrosCheck').addEventListener('change', (e) => {
+    socket.emit('updateRoundData', {
+        pin: myPin,
+        roundIndex: state.currentRoundIndex,
+        isOros: e.target.checked
     });
 });
 
@@ -241,20 +248,32 @@ function renderGame() {
             <div class="pts">${item.total}</div>
         </div>
     `).join('');
-        document.getElementById('currentRoundTitle').textContent = `Ronda ${rIdx + 1} de ${state.rounds.length}`;
-    const isDoubleActive = state.doubleOros && round.extra === '🪙 Oros';
+
+    const isOrosRound = Boolean(round.isOros) || round.extra === '🪙 Oros';
+    const isDoubleActive = state.doubleOros && isOrosRound;
+
+    document.getElementById('currentRoundTitle').textContent = `Ronda ${rIdx + 1} de ${state.rounds.length}`;
     document.getElementById('currentRoundRules').textContent = 
         round.label + (round.extra ? ` (${round.extra})` : '') + (isDoubleActive ? ' 🔥 ¡PUNTOS DOBLES!' : '');
 
+    // 1. Selector de palo SOLO cuando es ronda de "Elige el mano"
     const pinteContainer = document.getElementById('pinteSelectorContainer');
     const pinteSelect = document.getElementById('pinteSelect');
-    const needsPinte = (round.type === 'elige') || (state.doubleOros && round.type !== 'sin_pinte');
-
-    if (needsPinte && isAdmin) {
+    if (round.type === 'elige' && isAdmin) {
         pinteContainer.classList.remove('hidden');
         pinteSelect.value = round.extra || '';
     } else {
         pinteContainer.classList.add('hidden');
+    }
+
+    // 2. Check rápido de Oros en rondas normales cuando está activada la regla de Oros dobles
+    const orosCheckContainer = document.getElementById('orosCheckContainer');
+    const roundIsOrosCheck = document.getElementById('roundIsOrosCheck');
+    if (state.doubleOros && round.type === 'normal' && isAdmin) {
+        orosCheckContainer.classList.remove('hidden');
+        roundIsOrosCheck.checked = Boolean(round.isOros);
+    } else {
+        orosCheckContainer.classList.add('hidden');
     }
 
     const roundScores = state.scores[rIdx];
@@ -274,8 +293,8 @@ function renderGame() {
     const warningDiv = document.getElementById('validationWarning');
     let warnings = [];
 
-    if (needsPinte && !round.extra) {
-        warnings.push(`🃏 Selecciona qué palo pinta en esta ronda.`);
+    if (round.type === 'elige' && !round.extra) {
+        warnings.push(`🃏 Selecciona qué palo ha elegido el mano.`);
     }
 
     const postreIdx = turnOrder[turnOrder.length - 1];
@@ -319,8 +338,7 @@ function renderGame() {
         warningDiv.classList.add('hidden');
     }
 
-    // COMPROBAR SI ESTÁ TODO OK PARA MOSTRAR EL BOTÓN DE AVANZAR RONDA
-    const isPinteOk = !needsPinte || Boolean(round.extra);
+    const isPinteOk = (round.type !== 'elige') || Boolean(round.extra);
     const isRoundOk = isPinteOk && allBid && (totalBids !== round.cards) && allWon && (totalWon === round.cards);
 
     document.getElementById('prevRoundBtn').disabled = !isAdmin || rIdx === 0;
@@ -418,13 +436,14 @@ function renderGame() {
             });
         });
     }
+
     const head = document.getElementById('historyHead');
     const body = document.getElementById('historyBody');
 
     head.innerHTML = `<tr><th>Ronda</th>${state.players.map(p => `<th>${p}</th>`).join('')}</tr>`;
     body.innerHTML = state.rounds.map((r, idx) => {
         const rowScores = state.scores[idx];
-        const orosTag = (state.doubleOros && r.extra === '🪙 Oros') ? ' 🪙x2' : '';
+        const orosTag = (state.doubleOros && (r.isOros || r.extra === '🪙 Oros')) ? ' 🪙x2' : '';
         return `
             <tr class="${idx === rIdx ? 'active-row' : ''}">
                 <td><strong>${r.cards}</strong> <small>(${r.type === 'elige' ? 'Elige' : r.type === 'sin_pinte' ? 'Sin' : 'Norm'}${orosTag})</small></td>
@@ -435,4 +454,3 @@ function renderGame() {
         `;
     }).join('');
 }
-

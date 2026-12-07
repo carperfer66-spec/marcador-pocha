@@ -36,7 +36,6 @@
                 <span>Todos son mano en las rondas de 1 carta (subida y bajada)</span>
             </label>
 
-            <!-- NUEVA OPCIÓN DE OROS DOBLES -->
             <label style="display: flex; align-items: center; gap: 8px; margin-bottom: 12px; cursor: pointer;">
                 <input type="checkbox" id="doubleOrosCheck" style="width: auto; margin: 0;">
                 <span>🪙 Puntuación doble cuando pinta Oros</span>
@@ -91,8 +90,9 @@
                 <button id="nextRoundBtn" class="btn small">▶</button>
             </div>
 
+            <!-- Desplegable SOLO para cuando elige el mano -->
             <div id="pinteSelectorContainer" class="hidden pinte-box">
-                <label>Palo que pinta en esta ronda:</label>
+                <label>Palo elegido por el mano:</label>
                 <select id="pinteSelect">
                     <option value="">-- Seleccionar palo --</option>
                     <option value="🪙 Oros">🪙 Oros</option>
@@ -102,10 +102,17 @@
                 </select>
             </div>
 
+            <!-- CHECK RÁPIDO PARA OROS (desmarcado por defecto) -->
+            <div id="orosCheckContainer" class="hidden" style="margin: 10px 0; padding: 10px; background: rgba(250, 204, 21, 0.15); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 8px;">
+                <label style="display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: bold; color: #fde047;">
+                    <input type="checkbox" id="roundIsOrosCheck" style="width: 18px; height: 18px; margin: 0;">
+                    <span>🪙 Pintan Oros (Puntuación x2)</span>
+                </label>
+            </div>
+
             <div id="validationWarning" class="warning hidden"></div>
             <div id="roundInputsList"></div>
 
-            <!-- NUEVO BOTÓN DE AVANZAR RONDA CUANDO ESTÁ TODO OK -->
             <button id="advanceRoundOkBtn" class="btn primary hidden" style="width: 100%; margin-top: 15px; background-color: #28a745; font-size: 1.1em;">
                 ✅ Todo OK - Avanzar Ronda ➔
             </button>

@@ -19,44 +19,48 @@ let gameState = {
     scores: []
 };
 
-// Hace las cuentas y multiplica por 2 si pinta Oros
+// Calcula los puntos de una ronda y multiplica x2 si pinta Oros
 function calcularPuntosRonda(roundIndex) {
     const round = gameState.rounds[roundIndex];
-    const esDoble = gameState.doubleOros && round.suit === 'oros';
+    const esDoble = gameState.doubleOros && round.extra === '🪙 Oros';
     const multiplicador = esDoble ? 2 : 1;
 
     gameState.scores[roundIndex].forEach(entry => {
         if (entry.bid !== null && entry.won !== null) {
-            let puntosBase = 0;
+            let base = 0;
             if (entry.bid === entry.won) {
-                puntosBase = 10 + (5 * entry.won);
+                base = 10 + (5 * entry.won);
             } else {
-                puntosBase = -5 * Math.abs(entry.bid - entry.won);
+                base = -5 * Math.abs(entry.bid - entry.won);
             }
-            entry.points = puntosBase * multiplicador;
+            entry.points = base * multiplicador;
         } else {
             entry.points = 0;
         }
     });
 }
 
-// Revisa si está todo bien para dejar pasar a la siguiente ronda
-function rondaListaParaAvanzar(roundIndex) {
+// Revisa que todo esté OK para poder avanzar de ronda
+function rondaEstaOk(roundIndex) {
     const round = gameState.rounds[roundIndex];
     const roundScores = gameState.scores[roundIndex];
 
-    // 1. Si activaste lo de Oros, hay que elegir qué palo pinta
-    if (gameState.doubleOros && !round.suit) return false;
+    // 1. Si pinta el mano, O si está activo el doble en Oros y la ronda tiene pinte -> debe elegir palo
+    const necesitaPalo = (round.type === 'elige') || (gameState.doubleOros && round.type !== 'sin_pinte');
+    if (necesitaPalo && !round.extra) return false;
 
-    // 2. Todos deben tener rellenas las pedidas y las hechas
-    const todoRelleno = roundScores.every(s => s.bid !== null && s.won !== null);
-    if (!todoRelleno) return false;
+    // 2. Todos deben tener rellenas las bazas pedidas y ganadas
+    const allBid = roundScores.every(s => s.bid !== null);
+    const allWon = roundScores.every(s => s.won !== null);
+    if (!allBid || !allWon) return false;
 
-    // 3. Las bazas hechas deben sumar el total de cartas de esa ronda
-    if (round.cards !== undefined) {
-        const sumaHechas = roundScores.reduce((suma, s) => suma + s.won, 0);
-        if (sumaHechas !== round.cards) return false;
-    }
+    // 3. Las pedidas NO pueden cuadrar con el número de cartas
+    const totalBids = roundScores.reduce((acc, s) => acc + s.bid, 0);
+    if (totalBids === round.cards) return false;
+
+    // 4. Las ganadas SÍ deben sumar exactamente el número de cartas
+    const totalWon = roundScores.reduce((acc, s) => acc + s.won, 0);
+    if (totalWon !== round.cards) return false;
 
     return true;
 }
@@ -83,14 +87,12 @@ io.on('connection', (socket) => {
         callback({ valid: gameState.adminPin === pin });
     });
 
-    socket.on('updateRoundData', ({ pin, roundIndex, playerIndex, field, value, extraInfo, suit }) => {
+    socket.on('updateRoundData', ({ pin, roundIndex, playerIndex, field, value, extraInfo }) => {
         if (pin !== gameState.adminPin) return;
 
-        if (suit !== undefined) {
-            gameState.rounds[roundIndex].suit = suit;
-            calcularPuntosRonda(roundIndex);
-        } else if (extraInfo !== undefined) {
+        if (extraInfo !== undefined) {
             gameState.rounds[roundIndex].extra = extraInfo;
+            calcularPuntosRonda(roundIndex);
         } else {
             const entry = gameState.scores[roundIndex][playerIndex];
             entry[field] = value === '' ? null : parseInt(value, 10);
@@ -103,9 +105,10 @@ io.on('connection', (socket) => {
     socket.on('changeRound', ({ pin, roundIndex }) => {
         if (pin !== gameState.adminPin) return;
 
+        // Si intenta ir hacia adelante, comprobar que la ronda actual esté OK
         if (roundIndex > gameState.currentRoundIndex) {
-            if (!rondaListaParaAvanzar(gameState.currentRoundIndex)) {
-                return; 
+            if (!rondaEstaOk(gameState.currentRoundIndex)) {
+                return;
             }
         }
 

@@ -1,7 +1,6 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <link rel="manifest" href="/manifest.json">
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Marcador de Pocha en Directo</title>
@@ -68,18 +67,47 @@
                 <button id="unlockBtn" class="btn secondary">Desbloquear Edición</button>
             </div>
             <div id="adminControls" class="hidden">
-                <span>✏️ Editando partida</span>
-                <button id="resetBtn" class="btn danger">Nueva Partida</button>
+                <span id="wakeLockIndicator" style="font-size: 0.85rem;">✏️ Editando</span>
+                <div style="display: flex; gap: 6px;">
+                    <button id="editNamesBtn" class="btn small">📝 Nombres</button>
+                    <button id="resetBtn" class="btn danger">Nueva Partida</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Caja desplegable para editar nombres en caliente -->
+        <div id="editNamesCard" class="card hidden" style="border: 1px solid #eab308;">
+            <h3>Editar Nombres de Jugadores</h3>
+            <div id="editNamesInputs"></div>
+            <div style="display: flex; gap: 8px; margin-top: 8px;">
+                <button id="saveNamesBtn" class="btn primary" style="margin-top: 0;">💾 Guardar Nombres</button>
+                <button id="cancelNamesBtn" class="btn small">Cancelar</button>
+            </div>
+        </div>
+
+        <!-- PANTALLA DE PODIO Y FIN DE PARTIDA -->
+        <div id="podiumCard" class="card highlight-card hidden" style="text-align: center; border-color: #eab308;">
+            <h2 style="font-size: 1.4rem; color: #facc15; margin-bottom: 10px;">🏆 ¡FIN DE LA PARTIDA! 🏆</h2>
+            <div id="podiumPlaces" class="podium-grid"></div>
+            <div id="gameStatsBox" class="stats-box"></div>
+            <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 15px;">
+                <button id="shareWhatsappBtn" class="btn primary" style="background: #25D366; color: #052e16; margin-top: 0;">
+                    📲 Copiar Resumen para WhatsApp
+                </button>
+                <button id="reopenRoundsBtn" class="btn small hidden">🔙 Volver a revisar rondas</button>
             </div>
         </div>
 
         <!-- Marcador Total -->
         <div class="card">
-            <h3>Clasificación Actual</h3>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                <h3 style="margin: 0;">Clasificación Actual</h3>
+                <button id="quickShareBtn" class="btn small" style="font-size: 0.75rem; padding: 5px 8px;">📲 Compartir</button>
+            </div>
             <div id="scoreboardTotals" class="totals-grid"></div>
         </div>
 
-        <!-- Ronda Activa (Para introducir datos fácilmente) -->
+        <!-- Ronda Activa -->
         <div id="activeRoundCard" class="card highlight-card">
             <div class="round-header">
                 <button id="prevRoundBtn" class="btn small">◀</button>
@@ -90,7 +118,6 @@
                 <button id="nextRoundBtn" class="btn small">▶</button>
             </div>
 
-            <!-- Desplegable SOLO para cuando elige el mano -->
             <div id="pinteSelectorContainer" class="hidden pinte-box">
                 <label>Palo elegido por el mano:</label>
                 <select id="pinteSelect">
@@ -102,7 +129,6 @@
                 </select>
             </div>
 
-            <!-- CHECK RÁPIDO PARA OROS (desmarcado por defecto) -->
             <div id="orosCheckContainer" class="hidden" style="margin: 10px 0; padding: 10px; background: rgba(250, 204, 21, 0.15); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 8px;">
                 <label style="display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: bold; color: #fde047;">
                     <input type="checkbox" id="roundIsOrosCheck" style="width: 18px; height: 18px; margin: 0;">
@@ -116,10 +142,14 @@
             <button id="advanceRoundOkBtn" class="btn primary hidden" style="width: 100%; margin-top: 15px; background-color: #28a745; font-size: 1.1em;">
                 ✅ Todo OK - Avanzar Ronda ➔
             </button>
+
+            <button id="finishGameBtn" class="btn primary hidden" style="width: 100%; margin-top: 15px; background-color: #eab308; color: #422006; font-size: 1.1em;">
+                🏆 Finalizar y Ver Podio
+            </button>
         </div>
 
         <!-- Tabla Histórica Completa -->
-        <div class="card table-container">
+        <div class="card table-container" id="historyScrollContainer">
             <h3>Hoja de Puntuación Completa</h3>
             <table id="historyTable">
                 <thead id="historyHead"></thead>

@@ -2,6 +2,7 @@ const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
 const path = require('path');
+const fs = require('fs');
 
 const app = express();
 const server = http.createServer(app);
@@ -9,17 +10,41 @@ const io = new Server(server);
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+const SAVE_FILE = path.join(__dirname, 'partida.json');
+
 let gameState = {
     started: false,
+    finished: false,
     adminPin: null,
     doubleOros: false,
-    players: [],
-    rounds: [],
+    players: new Array(),
+    rounds: new Array(),
     currentRoundIndex: 0,
-    scores: []
+    scores: new Array()
 };
 
-// Calcula los puntos de una ronda y multiplica x2 si pinta Oros
+// Cargar partida guardada si Render se despertó de un reposo
+try {
+    if (fs.existsSync(SAVE_FILE)) {
+        const raw = fs.readFileSync(SAVE_FILE, 'utf8');
+        const loaded = JSON.parse(raw);
+        if (loaded && loaded.started) {
+            gameState = loaded;
+            console.log('Partida recuperada correctamente desde partida.json');
+        }
+    }
+} catch (err) {
+    console.error('Error al cargar partida guardada:', err);
+}
+
+function saveState() {
+    try {
+        fs.writeFileSync(SAVE_FILE, JSON.stringify(gameState, null, 2));
+    } catch (err) {
+        console.error('Error al guardar partida:', err);
+    }
+}
+
 function calcularPuntosRonda(roundIndex) {
     const round = gameState.rounds[roundIndex];
     const esOros = Boolean(round.isOros) || round.extra === '🪙 Oros';
@@ -41,24 +66,19 @@ function calcularPuntosRonda(roundIndex) {
     });
 }
 
-// Revisa que todo esté OK para poder avanzar de ronda
 function rondaEstaOk(roundIndex) {
     const round = gameState.rounds[roundIndex];
     const roundScores = gameState.scores[roundIndex];
 
-    // 1. Solo obligamos a elegir palo si es ronda de "Elige el mano"
     if (round.type === 'elige' && !round.extra) return false;
 
-    // 2. Todos deben tener rellenas las bazas pedidas y ganadas
     const allBid = roundScores.every(s => s.bid !== null);
     const allWon = roundScores.every(s => s.won !== null);
     if (!allBid || !allWon) return false;
 
-    // 3. Las pedidas NO pueden cuadrar con el número de cartas
     const totalBids = roundScores.reduce((acc, s) => acc + s.bid, 0);
     if (totalBids === round.cards) return false;
 
-    // 4. Las ganadas SÍ deben sumar exactamente el número de cartas
     const totalWon = roundScores.reduce((acc, s) => acc + s.won, 0);
     if (totalWon !== round.cards) return false;
 
@@ -71,6 +91,7 @@ io.on('connection', (socket) => {
     socket.on('startGame', ({ pin, players, rounds, doubleOros }) => {
         gameState = {
             started: true,
+            finished: false,
             adminPin: pin,
             doubleOros: Boolean(doubleOros),
             players: players,
@@ -80,11 +101,21 @@ io.on('connection', (socket) => {
                 Array(players.length).fill(null).map(() => ({ bid: null, won: null, points: 0 }))
             )
         };
+        saveState();
         io.emit('stateUpdate', getPublicState());
     });
 
     socket.on('verifyPin', (pin, callback) => {
         callback({ valid: gameState.adminPin === pin });
+    });
+
+    socket.on('updatePlayers', ({ pin, players }) => {
+        if (pin !== gameState.adminPin) return;
+        if (Array.isArray(players) && players.length === gameState.players.length) {
+            gameState.players = players.map((p, i) => p.trim() || `Jugador ${i + 1}`);
+            saveState();
+            io.emit('stateUpdate', getPublicState());
+        }
     });
 
     socket.on('updateRoundData', ({ pin, roundIndex, playerIndex, field, value, extraInfo, isOros }) => {
@@ -95,7 +126,6 @@ io.on('connection', (socket) => {
             calcularPuntosRonda(roundIndex);
         } else if (extraInfo !== undefined) {
             gameState.rounds[roundIndex].extra = extraInfo;
-            // Si elige Oros en el desplegable, marcamos también isOros automáticamente
             if (gameState.rounds[roundIndex].type === 'elige') {
                 gameState.rounds[roundIndex].isOros = (extraInfo === '🪙 Oros');
             }
@@ -106,6 +136,7 @@ io.on('connection', (socket) => {
             calcularPuntosRonda(roundIndex);
         }
 
+        saveState();
         io.emit('stateUpdate', getPublicState());
     });
 
@@ -118,7 +149,17 @@ io.on('connection', (socket) => {
             }
         }
 
+        gameState.finished = false;
         gameState.currentRoundIndex = roundIndex;
+        saveState();
+        io.emit('stateUpdate', getPublicState());
+    });
+
+    socket.on('finishGame', ({ pin, finished }) => {
+        if (pin !== gameState.adminPin) return;
+        if (finished && !rondaEstaOk(gameState.currentRoundIndex)) return;
+        gameState.finished = Boolean(finished);
+        saveState();
         io.emit('stateUpdate', getPublicState());
     });
 
@@ -126,13 +167,15 @@ io.on('connection', (socket) => {
         if (pin !== gameState.adminPin) return;
         gameState = {
             started: false,
+            finished: false,
             adminPin: null,
             doubleOros: false,
-            players: [],
-            rounds: [],
+            players: new Array(),
+            rounds: new Array(),
             currentRoundIndex: 0,
-            scores: []
+            scores: new Array()
         };
+        saveState();
         io.emit('stateUpdate', getPublicState());
     });
 });

@@ -58,7 +58,7 @@
         <button id="startBtn" class="btn primary">Empezar Partida</button>
     </section>
 
-    <!-- PANTALLA DE PARTIDA EN CURSO -->
+       <!-- PANTALLA DE PARTIDA EN CURSO -->
     <section id="gameScreen" class="hidden">
         <!-- Barra de control de Admin -->
         <div class="admin-bar card">
@@ -98,21 +98,12 @@
             </div>
         </div>
 
-        <!-- Marcador Total -->
-        <div class="card">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                <h3 style="margin: 0;">Clasificación Actual</h3>
-                <button id="quickShareBtn" class="btn small" style="font-size: 0.75rem; padding: 5px 8px;">📲 Compartir</button>
-            </div>
-            <div id="scoreboardTotals" class="totals-grid"></div>
-        </div>
-
-        <!-- Ronda Activa -->
+        <!-- 1º PRIORIDAD: Ronda Activa (Siempre visible arriba) -->
         <div id="activeRoundCard" class="card highlight-card">
             <div class="round-header">
                 <button id="prevRoundBtn" class="btn small">◀</button>
                 <div class="round-title">
-                    <h3 id="currentRoundTitle">Ronda 1</h3>
+                    <h3 id="currentRoundTitle" style="margin-bottom: 2px;">Ronda 1</h3>
                     <span id="currentRoundRules" class="rule-tag"></span>
                 </div>
                 <button id="nextRoundBtn" class="btn small">▶</button>
@@ -129,8 +120,8 @@
                 </select>
             </div>
 
-            <div id="orosCheckContainer" class="hidden" style="margin: 10px 0; padding: 10px; background: rgba(250, 204, 21, 0.15); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 8px;">
-                <label style="display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: bold; color: #fde047;">
+            <div id="orosCheckContainer" class="hidden" style="margin: 8px 0; padding: 8px; background: rgba(250, 204, 21, 0.15); border: 1px solid rgba(250, 204, 21, 0.4); border-radius: 8px;">
+                <label style="display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; font-weight: bold; color: #fde047; margin: 0;">
                     <input type="checkbox" id="roundIsOrosCheck" style="width: 18px; height: 18px; margin: 0;">
                     <span>🪙 Pintan Oros (Puntuación x2)</span>
                 </label>
@@ -139,16 +130,25 @@
             <div id="validationWarning" class="warning hidden"></div>
             <div id="roundInputsList"></div>
 
-            <button id="advanceRoundOkBtn" class="btn primary hidden" style="width: 100%; margin-top: 15px; background-color: #28a745; font-size: 1.1em;">
+            <button id="advanceRoundOkBtn" class="btn primary hidden" style="width: 100%; margin-top: 12px; background-color: #28a745; font-size: 1.05em;">
                 ✅ Todo OK - Avanzar Ronda ➔
             </button>
 
-            <button id="finishGameBtn" class="btn primary hidden" style="width: 100%; margin-top: 15px; background-color: #eab308; color: #422006; font-size: 1.1em;">
+            <button id="finishGameBtn" class="btn primary hidden" style="width: 100%; margin-top: 12px; background-color: #eab308; color: #422006; font-size: 1.05em;">
                 🏆 Finalizar y Ver Podio
             </button>
         </div>
 
-        <!-- Tabla Histórica Completa -->
+        <!-- 2º BLOQUE: Marcador Total (Debajo de la ronda activa) -->
+        <div class="card">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                <h3 style="margin: 0;">Clasificación Actual</h3>
+                <button id="quickShareBtn" class="btn small" style="font-size: 0.75rem; padding: 5px 8px;">📲 Compartir</button>
+            </div>
+            <div id="scoreboardTotals" class="totals-grid"></div>
+        </div>
+
+        <!-- 3º BLOQUE: Tabla Histórica Completa -->
         <div class="card table-container" id="historyScrollContainer">
             <h3>Hoja de Puntuación Completa</h3>
             <table id="historyTable">
@@ -157,6 +157,7 @@
             </table>
         </div>
     </section>
+
 
     <script src="/socket.io/socket.io.js"></script>
     <script src="app.js"></script>

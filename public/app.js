@@ -580,10 +580,7 @@ function renderGame() {
         `;
     }).join('');
 
-    const activeRowEl = document.getElementById(`hist_row_${rIdx}`);
-    if (activeRowEl) {
-        activeRowEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }
+  
 }
 
  

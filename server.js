@@ -20,6 +20,7 @@ let gameState = {
     players: new Array(),
     rounds: new Array(),
     currentRoundIndex: 0,
+    maxReachedRound: 0,
     scores: new Array()
 };
 
@@ -140,12 +141,22 @@ io.on('connection', (socket) => {
         io.emit('stateUpdate', getPublicState());
     });
 
-    socket.on('changeRound', ({ pin, roundIndex }) => {
+        socket.on('changeRound', ({ pin, roundIndex, confirmed }) => {
         if (pin !== gameState.adminPin) return;
 
+        // Si quiere avanzar hacia delante
         if (roundIndex > gameState.currentRoundIndex) {
+            // 1. La ronda actual tiene que ser matemáticamente válida
             if (!rondaEstaOk(gameState.currentRoundIndex)) {
                 return;
+            }
+            // 2. Si es una ronda nueva que nunca se había abierto, EXIGIMOS que venga del botón verde (confirmed: true)
+            const maxReach = gameState.maxReachedRound || 0;
+            if (roundIndex > maxReach && !confirmed) {
+                return;
+            }
+            if (roundIndex > maxReach) {
+                gameState.maxReachedRound = roundIndex;
             }
         }
 
@@ -154,6 +165,7 @@ io.on('connection', (socket) => {
         saveState();
         io.emit('stateUpdate', getPublicState());
     });
+
 
     socket.on('finishGame', ({ pin, finished }) => {
         if (pin !== gameState.adminPin) return;

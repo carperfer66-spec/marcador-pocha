@@ -202,8 +202,10 @@ document.getElementById('prevRoundBtn').addEventListener('click', () => {
 function goToNextRound() {
     if (state.currentRoundIndex < state.rounds.length - 1) {
         socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1 });
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
+
 
 document.getElementById('nextRoundBtn').addEventListener('click', goToNextRound);
 document.getElementById('advanceRoundOkBtn').addEventListener('click', goToNextRound);

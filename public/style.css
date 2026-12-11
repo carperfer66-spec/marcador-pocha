@@ -53,3 +53,14 @@ th, td { border: 1px solid #334155; padding: 6px 4px; }
 th { background: #0f172a; }
 .active-row { background: rgba(56, 189, 248, 0.15); }
 .hidden { display: none !important; }
+/* Colores en tabla histórica */
+.cell-hit { background: rgba(34, 197, 94, 0.18); color: #86efac; font-weight: bold; }
+.cell-miss { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
+
+/* Estilos de Podio y Estadísticas */
+.podium-grid { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; }
+.podium-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; border-radius: 8px; background: #0f172a; border: 1px solid #334155; font-weight: bold; }
+.podium-item.first { border-color: #facc15; background: rgba(250, 204, 21, 0.15); font-size: 1.15rem; }
+.podium-item.second { border-color: #94a3b8; background: rgba(148, 163, 184, 0.12); }
+.podium-item.third { border-color: #d97706; background: rgba(217, 119, 6, 0.12); }
+.stats-box { background: #0f172a; border-radius: 8px; padding: 10px; text-align: left; font-size: 0.88rem; color: #cbd5e1; display: flex; flex-direction: column; gap: 6px; border: 1px solid #334155; }

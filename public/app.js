@@ -201,13 +201,19 @@ document.getElementById('prevRoundBtn').addEventListener('click', () => {
 
 function goToNextRound() {
     if (state.currentRoundIndex < state.rounds.length - 1) {
-        socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1 });
+        socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1, confirmed: true });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
 
 
-document.getElementById('nextRoundBtn').addEventListener('click', goToNextRound);
+document.getElementById('nextRoundBtn').addEventListener('click', () => {
+    if (state.currentRoundIndex < state.rounds.length - 1) {
+        socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1, confirmed: false });
+    }
+});
+document.getElementById('advanceRoundOkBtn').addEventListener('click', goToNextRound);
+
 document.getElementById('advanceRoundOkBtn').addEventListener('click', goToNextRound);
 
 document.getElementById('finishGameBtn').addEventListener('click', () => {
@@ -466,8 +472,10 @@ function renderGame() {
     const isRoundOk = isPinteOk && allBid && (totalBids !== round.cards) && allWon && (totalWon === round.cards);
     const isLastRound = rIdx === state.rounds.length - 1;
 
+        const maxReached = state.maxReachedRound || 0;
     document.getElementById('prevRoundBtn').disabled = !isAdmin || rIdx === 0;
-    document.getElementById('nextRoundBtn').disabled = !isAdmin || isLastRound || !isRoundOk;
+    document.getElementById('nextRoundBtn').disabled = !isAdmin || isLastRound || !isRoundOk || (rIdx >= maxReached);
+
 
     const advanceBtn = document.getElementById('advanceRoundOkBtn');
     const finishBtn = document.getElementById('finishGameBtn');

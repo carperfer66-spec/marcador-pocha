@@ -1,9 +1,130 @@
-const socket = io();
+const socket = typeof io !== 'undefined' ? io({ reconnectionAttempts: 2, timeout: 3000 }) : null;
 
+let isOfflineMode = !navigator.onLine || !socket;
 let state = null;
 let myPin = localStorage.getItem('pochaAdminPin') || null;
 let isAdmin = false;
 let wakeLock = null;
+
+const LOCAL_STORAGE_KEY = 'pochaOfflineState';
+
+function loadOfflineState() {
+    try {
+        const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+        if (saved) return JSON.parse(saved);
+    } catch (e) {}
+    return {
+        started: false,
+        finished: false,
+        adminPin: null,
+        doubleOros: false,
+        players: [],
+        rounds: [],
+        currentRoundIndex: 0,
+        maxReachedRound: 0,
+        scores: []
+    };
+}
+
+function saveOfflineState() {
+    localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(state));
+}
+
+function calcularPuntosRondaLocal(roundIndex) {
+    const round = state.rounds[roundIndex];
+    const esOros = Boolean(round.isOros) || round.extra === '🪙 Oros';
+    const esDoble = state.doubleOros && esOros;
+    const multiplicador = esDoble ? 2 : 1;
+
+    state.scores[roundIndex].forEach(entry => {
+        if (entry.bid !== null && entry.won !== null) {
+            let base = (entry.bid === entry.won)
+                ? 10 + (5 * entry.won)
+                : -5 * Math.abs(entry.bid - entry.won);
+            entry.points = base * multiplicador;
+        } else {
+            entry.points = 0;
+        }
+    });
+}
+
+function rondaEstaOkLocal(roundIndex) {
+    const round = state.rounds[roundIndex];
+    const roundScores = state.scores[roundIndex];
+    if (round.type === 'elige' && !round.extra) return false;
+    if (!roundScores.every(s => s.bid !== null) || !roundScores.every(s => s.won !== null)) return false;
+    if (roundScores.reduce((acc, s) => acc + s.bid, 0) === round.cards) return false;
+    if (roundScores.reduce((acc, s) => acc + s.won, 0) !== round.cards) return false;
+    return true;
+}
+
+function sendAction(event, payload, callback) {
+    if (!isOfflineMode && socket && socket.connected) {
+        if (callback) socket.emit(event, payload, callback);
+        else socket.emit(event, payload);
+        return;
+    }
+
+    isOfflineMode = true;
+    if (!state) state = loadOfflineState();
+
+    if (event === 'startGame') {
+        state = {
+            started: true,
+            finished: false,
+            adminPin: payload.pin,
+            doubleOros: Boolean(payload.doubleOros),
+            players: payload.players,
+            rounds: payload.rounds,
+            currentRoundIndex: 0,
+            maxReachedRound: 0,
+            scores: Array(payload.rounds.length).fill(null).map(() =>
+                Array(payload.players.length).fill(null).map(() => ({ bid: null, won: null, points: 0 }))
+            )
+        };
+        isAdmin = true;
+    } else if (event === 'verifyPin') {
+        if (callback) callback({ valid: !state.adminPin || state.adminPin === payload });
+        return;
+    } else if (event === 'updatePlayers') {
+        state.players = payload.players.map((p, i) => p.trim() || `Jugador ${i + 1}`);
+    } else if (event === 'updateRoundData') {
+        const { roundIndex, playerIndex, field, value, extraInfo, isOros } = payload;
+        if (isOros !== undefined) {
+            state.rounds[roundIndex].isOros = Boolean(isOros);
+        } else if (extraInfo !== undefined) {
+            state.rounds[roundIndex].extra = extraInfo;
+            if (state.rounds[roundIndex].type === 'elige') {
+                state.rounds[roundIndex].isOros = (extraInfo === '🪙 Oros');
+            }
+        } else {
+            state.scores[roundIndex][playerIndex][field] = value === '' ? null : parseInt(value, 10);
+        }
+        calcularPuntosRondaLocal(roundIndex);
+    } else if (event === 'changeRound') {
+        const { roundIndex, confirmed } = payload;
+        if (roundIndex > state.currentRoundIndex) {
+            if (!rondaEstaOkLocal(state.currentRoundIndex)) return;
+            const maxReach = state.maxReachedRound || 0;
+            if (roundIndex > maxReach && !confirmed) return;
+            if (roundIndex > maxReach) state.maxReachedRound = roundIndex;
+        }
+        state.finished = false;
+        state.currentRoundIndex = roundIndex;
+    } else if (event === 'finishGame') {
+        if (payload.finished && !rondaEstaOkLocal(state.currentRoundIndex)) return;
+        state.finished = Boolean(payload.finished);
+    } else if (event === 'resetGame') {
+        state = {
+            started: false, finished: false, adminPin: null, doubleOros: false,
+            players: [], rounds: [], currentRoundIndex: 0, maxReachedRound: 0, scores: []
+        };
+    }
+
+    saveOfflineState();
+    handleStateUpdate(state);
+}
+
 
 const setupScreen = document.getElementById('setupScreen');
 const gameScreen = document.getElementById('gameScreen');
@@ -11,7 +132,6 @@ const numPlayersSelect = document.getElementById('numPlayersSelect');
 const playerInputsDiv = document.getElementById('playerInputs');
 const roleBadge = document.getElementById('roleBadge');
 
-// Mantener pantalla encendida (Wake Lock)
 async function requestWakeLock() {
     try {
         if ('wakeLock' in navigator && !wakeLock) {
@@ -24,9 +144,7 @@ async function requestWakeLock() {
 }
 
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && state && state.started) {
-        requestWakeLock();
-    }
+    if (document.visibilityState === 'visible' && state && state.started) requestWakeLock();
 });
 
 function renderPlayerNameInputs() {
@@ -64,7 +182,6 @@ function renderTrumpSelectors() {
         maxRoundsTrumpsContainer.appendChild(div);
     }
 }
-
 maxRoundsCountSelect.addEventListener('change', renderTrumpSelectors);
 renderTrumpSelectors();
 
@@ -73,57 +190,31 @@ function generatePochaRounds(numPlayers, allManoOneCard, selectedTrumps) {
     if (numPlayers === 4) maxCards = 10;
     else if (numPlayers === 5) maxCards = 8;
     else if (numPlayers === 6) maxCards = 6;
-    else if (numPlayers === 7) maxCards = 5;
-    else if (numPlayers === 8) maxCards = 5;
+    else if (numPlayers === 7 || numPlayers === 8) maxCards = 5;
 
-    const rounds = new Array();
+    const rounds = [];
     let dealerIndex = Math.floor(Math.random() * numPlayers);
 
     const addRound = (cards, type, label) => {
-        rounds.push({
-            cards,
-            type,
-            label,
-            manoIndex: dealerIndex % numPlayers,
-            extra: '',
-            isOros: false
-        });
+        rounds.push({ cards, type, label, manoIndex: dealerIndex % numPlayers, extra: '', isOros: false });
         dealerIndex++;
     };
 
     const oneCardCount = allManoOneCard ? numPlayers : 1;
-    for (let i = 0; i < oneCardCount; i++) {
-        addRound(1, 'normal', '1 Carta (Subida) - Pinta normal');
-    }
-
-    for (let c = 2; c < maxCards; c++) {
-        addRound(c, 'normal', `${c} Cartas - Pinta normal`);
-    }
+    for (let i = 0; i < oneCardCount; i++) addRound(1, 'normal', '1 Carta (Subida) - Pinta normal');
+    for (let c = 2; c < maxCards; c++) addRound(c, 'normal', `${c} Cartas - Pinta normal`);
 
     const totalVueltas = selectedTrumps.length;
-    const typeNames = {
-        normal: 'Pinta normal',
-        elige: 'Elige el mano',
-        sin_pinte: 'SIN PINTE'
-    };
+    const typeNames = { normal: 'Pinta normal', elige: 'Elige el mano', sin_pinte: 'SIN PINTE' };
 
     selectedTrumps.forEach((trumpType, idx) => {
         for (let i = 0; i < numPlayers; i++) {
-            addRound(
-                maxCards,
-                trumpType,
-                `${maxCards} Cartas (Vuelta ${idx + 1}/${totalVueltas}) - ${typeNames[trumpType]}`
-            );
+            addRound(maxCards, trumpType, `${maxCards} Cartas (Vuelta ${idx + 1}/${totalVueltas}) - ${typeNames[trumpType]}`);
         }
     });
 
-    for (let c = maxCards - 1; c >= 2; c--) {
-        addRound(c, 'normal', `${c} Cartas - Pinta normal`);
-    }
-
-    for (let i = 0; i < oneCardCount; i++) {
-        addRound(1, 'normal', '1 Carta (Bajada) - Pinta normal');
-    }
+    for (let c = maxCards - 1; c >= 2; c--) addRound(c, 'normal', `${c} Cartas - Pinta normal`);
+    for (let i = 0; i < oneCardCount; i++) addRound(1, 'normal', '1 Carta (Bajada) - Pinta normal');
 
     return rounds;
 }
@@ -133,7 +224,7 @@ document.getElementById('startBtn').addEventListener('click', () => {
     const pin = document.getElementById('setupPin').value.trim();
     if (!pin) return alert('Por favor, escribe un PIN de administrador.');
 
-    const players = new Array();
+    const players = [];
     for (let i = 0; i < count; i++) {
         const val = document.getElementById(`player_${i}`).value.trim();
         players.push(val || `Jugador ${i + 1}`);
@@ -149,12 +240,12 @@ document.getElementById('startBtn').addEventListener('click', () => {
     localStorage.setItem('pochaAdminPin', pin);
     requestWakeLock();
 
-    socket.emit('startGame', { pin, players, rounds, doubleOros });
+    sendAction('startGame', { pin, players, rounds, doubleOros });
 });
 
 document.getElementById('unlockBtn').addEventListener('click', () => {
     const pinInput = document.getElementById('loginPin').value.trim();
-    socket.emit('verifyPin', pinInput, (res) => {
+    sendAction('verifyPin', pinInput, (res) => {
         if (res.valid) {
             myPin = pinInput;
             localStorage.setItem('pochaAdminPin', pinInput);
@@ -167,7 +258,6 @@ document.getElementById('unlockBtn').addEventListener('click', () => {
     });
 });
 
-// Editar nombres en caliente
 document.getElementById('editNamesBtn').addEventListener('click', () => {
     const container = document.getElementById('editNamesInputs');
     container.innerHTML = state.players.map((name, i) => `
@@ -183,46 +273,44 @@ document.getElementById('cancelNamesBtn').addEventListener('click', () => {
 document.getElementById('saveNamesBtn').addEventListener('click', () => {
     const inputs = document.querySelectorAll('.edit-player-name-input');
     const updated = Array.from(inputs).map(inp => inp.value);
-    socket.emit('updatePlayers', { pin: myPin, players: updated });
+    sendAction('updatePlayers', { pin: myPin, players: updated });
     document.getElementById('editNamesCard').classList.add('hidden');
 });
 
 document.getElementById('resetBtn').addEventListener('click', () => {
     if (confirm('¿Seguro que quieres borrar la partida actual y empezar una nueva?')) {
-        socket.emit('resetGame', myPin);
+        sendAction('resetGame', myPin);
     }
 });
 
 document.getElementById('prevRoundBtn').addEventListener('click', () => {
     if (state.currentRoundIndex > 0) {
-        socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex - 1 });
+        sendAction('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex - 1 });
     }
 });
 
 function goToNextRound() {
     if (state.currentRoundIndex < state.rounds.length - 1) {
-        socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1, confirmed: true });
+        sendAction('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1, confirmed: true });
         window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 }
 
-
 document.getElementById('nextRoundBtn').addEventListener('click', () => {
     if (state.currentRoundIndex < state.rounds.length - 1) {
-        socket.emit('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1, confirmed: false });
+        sendAction('changeRound', { pin: myPin, roundIndex: state.currentRoundIndex + 1, confirmed: false });
     }
 });
 document.getElementById('advanceRoundOkBtn').addEventListener('click', goToNextRound);
 
-document.getElementById('advanceRoundOkBtn').addEventListener('click', goToNextRound);
-
 document.getElementById('finishGameBtn').addEventListener('click', () => {
-    socket.emit('finishGame', { pin: myPin, finished: true });
+    sendAction('finishGame', { pin: myPin, finished: true });
 });
 
 document.getElementById('reopenRoundsBtn').addEventListener('click', () => {
-    socket.emit('finishGame', { pin: myPin, finished: false });
+    sendAction('finishGame', { pin: myPin, finished: false });
 });
+
 function copyWhatsappSummary() {
     if (!state) return;
     const ranking = state.players.map((name, pIdx) => {
@@ -246,24 +334,19 @@ document.getElementById('shareWhatsappBtn').addEventListener('click', copyWhatsa
 document.getElementById('quickShareBtn').addEventListener('click', copyWhatsappSummary);
 
 document.getElementById('pinteSelect').addEventListener('change', (e) => {
-    socket.emit('updateRoundData', {
-        pin: myPin,
-        roundIndex: state.currentRoundIndex,
-        extraInfo: e.target.value
-    });
+    sendAction('updateRoundData', { pin: myPin, roundIndex: state.currentRoundIndex, extraInfo: e.target.value });
 });
 
 document.getElementById('roundIsOrosCheck').addEventListener('change', (e) => {
-    socket.emit('updateRoundData', {
-        pin: myPin,
-        roundIndex: state.currentRoundIndex,
-        isOros: e.target.checked
-    });
+    sendAction('updateRoundData', { pin: myPin, roundIndex: state.currentRoundIndex, isOros: e.target.checked });
 });
 
-socket.on('stateUpdate', (newState) => {
+
+function handleStateUpdate(newState) {
     state = newState;
-    if (!state.started) {
+    if (!isOfflineMode) saveOfflineState();
+
+    if (!state || !state.started) {
         isAdmin = false;
         setupScreen.classList.remove('hidden');
         gameScreen.classList.add('hidden');
@@ -275,19 +358,37 @@ socket.on('stateUpdate', (newState) => {
     gameScreen.classList.remove('hidden');
     requestWakeLock();
 
-    if (myPin && !isAdmin) {
-        socket.emit('verifyPin', myPin, (res) => {
+    if (isOfflineMode) {
+        isAdmin = true;
+        renderGame();
+    } else if (myPin && !isAdmin) {
+        sendAction('verifyPin', myPin, (res) => {
             isAdmin = res.valid;
             renderGame();
         });
     } else {
         renderGame();
     }
-});
+}
+
+if (socket) {
+    socket.on('connect', () => { isOfflineMode = false; });
+    socket.on('connect_error', () => {
+        if (!isOfflineMode) {
+            isOfflineMode = true;
+            handleStateUpdate(loadOfflineState());
+        }
+    });
+    socket.on('stateUpdate', handleStateUpdate);
+}
+
+if (isOfflineMode) {
+    handleStateUpdate(loadOfflineState());
+}
 
 function updateBadge() {
     if (isAdmin) {
-        roleBadge.textContent = '👑 Administrador';
+        roleBadge.textContent = isOfflineMode ? '✈️ Admin (Sin red)' : '👑 Administrador';
         roleBadge.className = 'badge admin';
         document.getElementById('unlockContainer').classList.add('hidden');
         document.getElementById('adminControls').classList.remove('hidden');
@@ -301,10 +402,8 @@ function updateBadge() {
 }
 
 function getTurnOrder(manoIndex, totalPlayers) {
-    const order = new Array();
-    for (let i = 0; i < totalPlayers; i++) {
-        order.push((manoIndex + i) % totalPlayers);
-    }
+    const order = [];
+    for (let i = 0; i < totalPlayers; i++) order.push((manoIndex + i) % totalPlayers);
     return order;
 }
 
@@ -334,7 +433,6 @@ function renderPodiumAndStats(ranking) {
         </div>
     `).join('');
 
-    // Calcular curiosidades de la partida
     let bestRound = { name: '-', pts: -999 };
     let bestStreak = { name: '-', count: 0 };
     let mostOptimistic = { name: '-', over: 0 };
@@ -365,6 +463,7 @@ function renderPodiumAndStats(ranking) {
         <div>🎈 <strong>El más optimista:</strong> ${mostOptimistic.name} (pidió ${mostOptimistic.over} bazas de más)</div>
     `;
 }
+
 
 function renderGame() {
     updateBadge();
@@ -425,10 +524,10 @@ function renderGame() {
     });
 
     const warningDiv = document.getElementById('validationWarning');
-    let warnings = new Array();
+    let warnings = [];
 
     if (round.type === 'elige' && !round.extra) {
-        warnings.push(`🃏 Selecciona qué palo ha elegido el mano.`);
+        warnings.push('🃏 Selecciona qué palo ha elegido el mano.');
     }
 
     const postreIdx = turnOrder[turnOrder.length - 1];
@@ -472,10 +571,9 @@ function renderGame() {
     const isRoundOk = isPinteOk && allBid && (totalBids !== round.cards) && allWon && (totalWon === round.cards);
     const isLastRound = rIdx === state.rounds.length - 1;
 
-        const maxReached = state.maxReachedRound || 0;
+    const maxReached = state.maxReachedRound || 0;
     document.getElementById('prevRoundBtn').disabled = !isAdmin || rIdx === 0;
     document.getElementById('nextRoundBtn').disabled = !isAdmin || isLastRound || !isRoundOk || (rIdx >= maxReached);
-
 
     const advanceBtn = document.getElementById('advanceRoundOkBtn');
     const finishBtn = document.getElementById('finishGameBtn');
@@ -484,6 +582,7 @@ function renderGame() {
 
     if (isAdmin && isRoundOk && isLastRound) finishBtn.classList.remove('hidden');
     else finishBtn.classList.add('hidden');
+
 
     const listDiv = document.getElementById('roundInputsList');
     listDiv.innerHTML = `
@@ -560,7 +659,7 @@ function renderGame() {
                     if (otherWon + newVal > round.cards) return;
                 }
 
-                socket.emit('updateRoundData', {
+                sendAction('updateRoundData', {
                     pin: myPin,
                     roundIndex: rIdx,
                     playerIndex: pIdx,
@@ -589,8 +688,4 @@ function renderGame() {
             </tr>
         `;
     }).join('');
-
-  
 }
-
- 
